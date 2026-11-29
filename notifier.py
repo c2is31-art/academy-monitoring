@@ -840,9 +840,15 @@ def send_email_report(results, health_checks=None, force=False, trigger_source="
     )
     save_current_history(results, prev_history=prev_history)
 
-    # 메일 발송 및 이력 저장 직후 Google Sheets 누적 DB 저장 (오류 시 메일/이력에 영향 없도록 격리)
+    # 로컬 영구 누적 DB(competitor_cumulative_db.csv) 및 Google Sheets 누적 DB 저장
     try:
-        from sheets_logger import log_results_to_sheets
+        from sheets_logger import log_results_to_local_db, log_results_to_sheets
+        log_results_to_local_db(
+            results=results,
+            prev_history=prev_history,
+            collection_time_kst=now_kst,
+            processed_results=processed_results,
+        )
         log_results_to_sheets(
             results=results,
             prev_history=prev_history,
@@ -850,5 +856,5 @@ def send_email_report(results, health_checks=None, force=False, trigger_source="
             processed_results=processed_results,
         )
     except Exception as sheet_err:
-        print(f"⚠️ Google Sheets 기록 중 예외 발생 (이메일 및 crawl_history.json 저장은 정상 완료): {sheet_err}")
+        print(f"⚠️ 누적 DB 기록 중 예외 발생 (이메일 및 crawl_history.json 저장은 정상 완료): {sheet_err}")
     return True

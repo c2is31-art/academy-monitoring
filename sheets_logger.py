@@ -1,5 +1,6 @@
 import os
 import re
+import csv
 import json
 from datetime import datetime, timezone, timedelta
 
@@ -26,6 +27,7 @@ SHEET_HEADERS = [
 ]
 
 KST = timezone(timedelta(hours=9))
+LOCAL_CUMULATIVE_DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "competitor_cumulative_db.csv")
 
 DEFAULT_LOCAL_KEY_FILES = [
     "service_account.json",
@@ -236,8 +238,60 @@ def _build_rows_to_append(results, existing_keys, timestamp_str, processed_resul
 
 
 # ==========================================
-# 3. Google Sheets 누적 저장 진입점
+# 3. 로컬 영구 누적 DB (CSV) & Google Sheets 누적 저장 진입점
 # ==========================================
+def log_results_to_local_db(
+    results,
+    prev_history=None,
+    collection_time_kst=None,
+    processed_results=None,
+    db_path=None,
+):
+    """
+    Google Sheets 연결 여부와 무관하게 로컬 영구 누적 DB(competitor_cumulative_db.csv)에
+    (학원명, 정규화키) 중복 제거 후 신규 항목을 영구 누적(Append)합니다.
+    """
+    target_path = db_path or LOCAL_CUMULATIVE_DB_FILE
+    now_kst = collection_time_kst or datetime.now(KST)
+    timestamp_str = now_kst.strftime("%Y-%m-%d %H:%M:%S")
+
+    existing_keys = set()
+    file_exists = os.path.isfile(target_path) and os.path.getsize(target_path) > 0
+    if file_exists:
+        try:
+            with open(target_path, "r", encoding="utf-8-sig", newline="") as fp:
+                reader = csv.DictReader(fp)
+                for row in reader:
+                    acad = str(row.get("학원명", "")).strip()
+                    nk = str(row.get("정규화키", "")).strip()
+                    if acad and nk:
+                        existing_keys.add((acad, nk))
+        except Exception:
+            pass
+
+    rows_to_append = _build_rows_to_append(
+        results=results,
+        existing_keys=existing_keys,
+        timestamp_str=timestamp_str,
+        processed_results=processed_results,
+        prev_history=prev_history,
+    )
+
+    if not file_exists:
+        with open(target_path, "w", encoding="utf-8-sig", newline="") as fp:
+            writer = csv.writer(fp)
+            writer.writerow(SHEET_HEADERS)
+            if rows_to_append:
+                writer.writerows(rows_to_append)
+    elif rows_to_append:
+        with open(target_path, "a", encoding="utf-8-sig", newline="") as fp:
+            writer = csv.writer(fp)
+            writer.writerows(rows_to_append)
+
+    print(f"💾 로컬 누적 DB({os.path.basename(target_path)}) 신규 {len(rows_to_append)}건 누적 저장 완료!")
+    return len(rows_to_append)
+
+
 def log_results_to_sheets(
     results,
     prev_history=None,
