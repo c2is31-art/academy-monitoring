@@ -106,12 +106,47 @@ academies_info = {
 }
 
 # ==========================================
-# 2. 미래 날짜 및 특정 키워드 엄격 검증 함수 (기존 로직 100% 보존)
+# 2. 미래 날짜 및 특정 키워드 엄격 검증 함수 (Google Sheets 설정 마스터 우선 연동)
 # ==========================================
+TARGET_KEYWORDS = ["2028", "윈터", "예비"]
+
+
+def build_runtime_academies(master_academies, base_academies_info):
+    """
+    Google Sheets [설정_대상학원] 활성 행을 기존 academies_info의 DOM 셀렉터와 병합해
+    크롤링 대상 딕셔너리를 구성합니다.
+    """
+    if not master_academies:
+        return base_academies_info
+
+    grouped = {}
+    default_selector = "main a, main li, main img, table tbody tr, .board_list tr, .notice_list li"
+    cat_alias = {"공지": "공지사항", "설명회": "설명회", "시간표": "시간표"}
+
+    for row in master_academies:
+        if not row.get("active", True):
+            continue
+        acad_name = str(row.get("academy", "")).strip()
+        url = str(row.get("url", "")).strip()
+        if not acad_name or not url:
+            continue
+        raw_cat = str(row.get("category", "공지")).strip()
+        cat_label = cat_alias.get(raw_cat, raw_cat or "공지사항")
+        if acad_name not in grouped:
+            base = dict(base_academies_info.get(acad_name, {}))
+            base.setdefault("selectors", {})
+            base.setdefault("selector", default_selector)
+            base["targets"] = []
+            grouped[acad_name] = base
+        grouped[acad_name]["targets"].append((cat_label, url))
+
+    return grouped if grouped else base_academies_info
+
+
 def is_recent(text):
     """
     1) 날짜가 포함된 경우: 해당 날짜가 최근(7일 이내)이거나 미래면 키워드 상관없이 무조건 통과!
-    2) 날짜가 없는 경우: 필수 키워드("2028", "윈터", "예비")가 포함되어 있으면 통과!
+    2) 날짜가 없는 경우: 설정된 필수 키워드(TARGET_KEYWORDS)가 포함되어 있으면 통과!
     """
     today_date = datetime.now().date()
     clean_text = text.strip()
@@ -125,8 +160,7 @@ def is_recent(text):
         return False
 
     # 2. 필수 키워드 포함 여부 확인
-    target_keywords = ["2028", "윈터", "예비"]
-    has_keyword = any(kw in clean_text for kw in target_keywords)
+    has_keyword = any(kw in clean_text for kw in TARGET_KEYWORDS)
 
     # 3. 날짜 패턴 검사 (YYYY-MM-DD, YY.MM.DD, MM/DD 등)
     date_patterns = [
@@ -553,9 +587,28 @@ def collect_frame_candidates(frame, selector, target_url, cat_name):
 # 5. 크롤링 및 중복 병합 메인 로직
 # ==========================================
 def crawl_academies(return_health=False):
+    global TARGET_KEYWORDS
     results = {}
     health_checks = []
-    
+
+    runtime_academies = academies_info
+    try:
+        from sheets_logger import load_crawler_master_settings
+        master_cfg = load_crawler_master_settings() or {}
+        if master_cfg.get("keywords"):
+            active_kws = [
+                k["keyword"] for k in master_cfg["keywords"]
+                if k.get("active", True) and k.get("keyword")
+            ]
+            if active_kws:
+                TARGET_KEYWORDS = active_kws
+                print(f"🔍 [설정_감시키워드] 시트에서 {len(TARGET_KEYWORDS)}개 키워드 로드 완료")
+        if master_cfg.get("academies"):
+            runtime_academies = build_runtime_academies(master_cfg["academies"], academies_info)
+            print(f"🏫 [설정_대상학원] 시트에서 {len(runtime_academies)}개 학원 동적 로드 완료")
+    except Exception as cfg_err:
+        print(f"ℹ️ 설정 마스터 시트 미사용 — 기본 내장 학원·키워드 설정으로 진행 ({cfg_err})")
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -566,13 +619,13 @@ def crawl_academies(return_health=False):
         )
         page = context.new_page()
 
-        for name, info in academies_info.items():
+        for name, info in runtime_academies.items():
             print(f"\n==========================================")
             print(f"🏫 [{name}] 모니터링 시작")
             print(f"==========================================")
             
             raw_candidates = []
-            targets = [
+            targets = info.get("targets") or [
                 ("공지사항", info.get("notice")),
                 ("설명회", info.get("briefing")),
                 ("시간표1", info.get("timetable1")),
@@ -687,8 +740,32 @@ def crawl_academies(return_health=False):
 # 6. 실행 진입점
 # ==========================================
 if __name__ == "__main__":
-    print("🚀 주요 학원 통합 모니터링 크롤러를 실행합니다...")
+    import argparse
+    import os
+    import sys
+    from notifier import has_sent_today_kst
+
+    parser = argparse.ArgumentParser(description="러셀대치 경쟁학원 통합 모니터링 크롤러")
+    parser.add_argument("--force", action="store_true", help="당일 기발송 여부를 무시하고 강제 실행·재발송")
+    parser.add_argument("--source", default=os.environ.get("CRAWLER_TRIGGER_SOURCE", "manual"), help="실행 주체 표기")
+    parser.add_argument("--check-only", action="store_true", help="메일 발송 없이 크롤링만 점검")
+    args = parser.parse_args()
+
+    force_run = args.force or str(os.environ.get("FORCE_RESEND", "")).strip().lower() in ("1", "true", "y", "yes")
+    already_sent, prev_state = has_sent_today_kst()
+    if already_sent and not force_run and not args.check_only:
+        print(
+            f"ℹ️ 금일({prev_state.get('last_sent_date_kst')}) 리포트가 이미 발송 완료되어 크롤링·중복 발송을 생략합니다. "
+            f"(기존 발송: {prev_state.get('last_sent_at_kst')} via {prev_state.get('trigger_source')})"
+        )
+        sys.exit(0)
+
+    print(f"🚀 주요 학원 통합 모니터링 크롤러를 실행합니다... (source={args.source}, force={force_run})")
     crawled_data, health_report = crawl_academies(return_health=True)
-    
+
+    if args.check_only:
+        print("ℹ️ --check-only 모드: 이메일 발송을 건너뜁니다.")
+        sys.exit(0)
+
     print("\n📩 수집 완료! 이메일 리포트를 전송합니다...")
-    send_email_report(crawled_data, health_checks=health_report)
+    send_email_report(crawled_data, health_checks=health_report, force=force_run, trigger_source=args.source)

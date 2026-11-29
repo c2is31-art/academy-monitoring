@@ -288,3 +288,160 @@ def log_results_to_sheets(
     except Exception as e:
         print(f"⚠️ Google Sheets 기록 중 오류 발생 (무시하고 계속 진행): {e}")
         return False
+
+
+# ==========================================
+# 4. 포털 [크롤링_설정마스터] 3개 시트 동적 로드
+# ==========================================
+SETTINGS_TAB_ACADEMIES = os.environ.get("SHEET_COMPETITOR_ACADEMIES", "설정_대상학원").strip()
+SETTINGS_TAB_KEYWORDS = os.environ.get("SHEET_COMPETITOR_KEYWORDS", "설정_감시키워드").strip()
+SETTINGS_TAB_RECIPIENTS = os.environ.get("SHEET_COMPETITOR_RECIPIENTS", "설정_메일수신자").strip()
+
+
+def _is_row_active(val):
+    s = str(val or "").strip().upper()
+    return s in {"Y", "TRUE", "1", "YES", "활성", "ON"}
+
+
+def _load_portal_local_master_fallback():
+    """로컬 Ops Hub의 crawl_settings_master.json을 안전 폴백으로 읽습니다."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    local_master = os.path.join(base_dir, "academy_ops_hub", "data", "competitor", "crawl_settings_master.json")
+    if not os.path.isfile(local_master):
+        return None
+    try:
+        with open(local_master, "r", encoding="utf-8") as fp:
+            raw = json.load(fp) or {}
+        raw_acad = raw.get("academies", [])
+        raw_kw = raw.get("keywords", [])
+        raw_rec = raw.get("recipients", [])
+        academies = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "academy": str(r.get("학원명", "")).strip(),
+                "category": str(r.get("카테고리", "공지")).strip() or "공지",
+                "url": str(r.get("수집URL", "")).strip(),
+                "crawl_mode": str(r.get("크롤링방식", "Playwright")).strip() or "Playwright",
+                "note": str(r.get("비고", "")).strip(),
+            }
+            for r in raw_acad
+            if str(r.get("학원명", "")).strip() and str(r.get("수집URL", "")).strip()
+        ]
+        keywords = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "keyword": str(r.get("키워드", "")).strip(),
+                "importance": str(r.get("강조색상/중요도", "중")).strip() or "중",
+                "note": str(r.get("비고", "")).strip(),
+            }
+            for r in raw_kw
+            if str(r.get("키워드", "")).strip()
+        ]
+        recipients = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "name": str(r.get("수신자명/직책", "")).strip(),
+                "email": str(r.get("이메일주소", "")).strip(),
+                "type": (str(r.get("수신유형", "TO")).strip().upper() or "TO"),
+            }
+            for r in raw_rec
+            if "@" in str(r.get("이메일주소", "")).strip()
+        ]
+        return {"academies": academies, "keywords": keywords, "recipients": recipients}
+    except Exception:
+        return None
+
+
+def _resolve_target_sheet_key(sheet_key=None):
+    key = (sheet_key or os.environ.get("GOOGLE_SHEET_KEY", "") or os.environ.get("COMPETITOR_SHEET_ID", "")).strip()
+    if key:
+        return key
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    cfg_file = os.path.join(base_dir, "academy_ops_hub", "data", "competitor", "monitor_config.json")
+    if os.path.isfile(cfg_file):
+        try:
+            with open(cfg_file, "r", encoding="utf-8") as fp:
+                return str((json.load(fp) or {}).get("sheet_id_or_url", "")).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def load_crawler_master_settings(sheet_key=None):
+    """
+    Google Sheets 내 [설정_대상학원], [설정_감시키워드], [설정_메일수신자] 시트를 읽어
+    main.py 및 notifier.py가 동적으로 참조할 수 있는 딕셔너리를 반환합니다.
+    연결 정보 누락 또는 오류 시 로컬 crawl_settings_master.json -> 기본 설정으로 안전 폴백합니다.
+    """
+    try:
+        target_sheet_key = _resolve_target_sheet_key(sheet_key)
+        if not target_sheet_key:
+            return _load_portal_local_master_fallback()
+
+        credentials = _load_credentials()
+        if credentials is None:
+            return _load_portal_local_master_fallback()
+
+        gc = gspread.authorize(credentials)
+        if target_sheet_key.startswith("http://") or target_sheet_key.startswith("https://"):
+            spreadsheet = gc.open_by_url(target_sheet_key)
+        else:
+            spreadsheet = gc.open_by_key(target_sheet_key)
+
+        def _read_tab_dicts(tab_name):
+            try:
+                ws = spreadsheet.worksheet(tab_name)
+                vals = ws.get_all_values()
+            except Exception:
+                return []
+            if not vals or len(vals) <= 1:
+                return []
+            hdr = [str(h).strip() for h in vals[0]]
+            out = []
+            for r in vals[1:]:
+                if not any(str(c).strip() for c in r):
+                    continue
+                padded = list(r[:len(hdr)]) + [""] * max(0, len(hdr) - len(r))
+                out.append(dict(zip(hdr, padded)))
+            return out
+
+        raw_acad = _read_tab_dicts(SETTINGS_TAB_ACADEMIES)
+        raw_kw = _read_tab_dicts(SETTINGS_TAB_KEYWORDS)
+        raw_rec = _read_tab_dicts(SETTINGS_TAB_RECIPIENTS)
+
+        academies = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "academy": str(r.get("학원명", "")).strip(),
+                "category": str(r.get("카테고리", "공지")).strip() or "공지",
+                "url": str(r.get("수집URL", "")).strip(),
+                "crawl_mode": str(r.get("크롤링방식", "Playwright")).strip() or "Playwright",
+                "note": str(r.get("비고", "")).strip(),
+            }
+            for r in raw_acad
+            if str(r.get("학원명", "")).strip() and str(r.get("수집URL", "")).strip()
+        ]
+        keywords = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "keyword": str(r.get("키워드", "")).strip(),
+                "importance": str(r.get("강조색상/중요도", "중")).strip() or "중",
+                "note": str(r.get("비고", "")).strip(),
+            }
+            for r in raw_kw
+            if str(r.get("키워드", "")).strip()
+        ]
+        recipients = [
+            {
+                "active": _is_row_active(r.get("활성여부(Y/N)", "Y")),
+                "name": str(r.get("수신자명/직책", "")).strip(),
+                "email": str(r.get("이메일주소", "")).strip(),
+                "type": (str(r.get("수신유형", "TO")).strip().upper() or "TO"),
+            }
+            for r in raw_rec
+            if "@" in str(r.get("이메일주소", "")).strip()
+        ]
+        return {"academies": academies, "keywords": keywords, "recipients": recipients}
+    except Exception as exc:
+        print(f"⚠️ 설정 마스터 시트 로드 실패 (로컬 마스터/기본 설정으로 폴백): {exc}")
+        return _load_portal_local_master_fallback()
