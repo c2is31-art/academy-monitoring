@@ -1,7 +1,7 @@
 {
-  "last_sent_date_kst": "2026-12-01",
-  "last_sent_at_kst": "2026-12-01 10:01:11",
-  "trigger_source": "local_10am",
+  "last_sent_date_kst": "2026-12-02",
+  "last_sent_at_kst": "2026-12-02 02:30:47",
+  "trigger_source": "github_actions",
   "recipient_count": 7,
   "status": "sent",
   "summary": "TO 7 / CC 0"
