@@ -28,6 +28,7 @@ from core.cumulative_db import (
     normalize_snapshot_key,
 )
 from core.version import APP_VERSION
+from parsers.rms_parser import format_schedule_with_duration
 
 
 # -------------------------------------------------------------------------
@@ -243,60 +244,86 @@ def build_all_in_one_master_df(
                 sale_status_str = raw_sale
 
             # 중대 오류 (수강료/회차 불일치) 배지 결정
-            critical_badge = str(row.get("중대오류", "-") or "-").strip()
-            if not critical_badge or critical_badge == "-":
-                err_text = str(row.get("오류 상세 내역", ""))
-                is_f_err = "수강료" in err_text or "단가" in err_text
-                is_s_err = "회차" in err_text
-                if is_f_err and is_s_err:
-                    critical_badge = "🚨 수강료·회차 불일치"
-                elif is_f_err:
-                    critical_badge = "🚨 수강료 불일치"
-                elif is_s_err:
-                    critical_badge = "🚨 회차 불일치"
-                else:
+            existing_crit = str(row.get("중대오류", "-") or "-").strip()
+            if existing_crit.startswith("🚨"):
+                critical_badge = existing_crit
+            else:
+                err_text = str(row.get("오류 상세 내역", "") or row.get("오류상세내역", ""))
+                if status_val.startswith("✅ 정상") or "완벽 일치" in status_val or "완벽 일치" in err_text:
                     critical_badge = "-"
+                elif "🟡 문구오류" in status_val or "강좌명 문구/대괄호 차이" in status_val:
+                    critical_badge = "-"
+                elif status_val.startswith("⚪") or "미수록" in status_val:
+                    critical_badge = "-"
+                else:
+                    is_f_err = any(
+                        k in err_text
+                        for k in ("수강료 불일치", "단가계산 오류", "회차당 단가 불일치", "수강료 자가모순", "수강료 단가 오류", "수강료 단가오류")
+                    )
+                    is_s_err = any(
+                        k in err_text
+                        for k in ("회차 3중 불일치", "회차 불일치", "진도표 회차 불일치")
+                    )
+                    is_other_crit = any(
+                        k in err_text
+                        for k in ("개강일 불일치", "종강일 불일치", "비정상 요일 섞임", "진도표 날짜/요일 오타", "수업시간 불일치", "바자관 시수 불일치")
+                    )
+                    if is_f_err and is_s_err:
+                        critical_badge = "🚨 수강료·회차 불일치"
+                    elif is_f_err:
+                        critical_badge = "🚨 수강료 불일치"
+                    elif is_s_err:
+                        critical_badge = "🚨 회차 불일치"
+                    elif is_other_crit:
+                        critical_badge = "🚨 수강료·회차 불일치"
+                    else:
+                        critical_badge = "-"
 
             master_rows.append({
-                # 1. 기본 정보 및 강의명 좌우 인접 대조
+                # 1. 기본 식별 및 검수 상태
                 "No": row.get("No", len(master_rows) + 1),
-                "강의상태": sale_status_str,
+                "최종검수상태": status_val,
                 "중대오류": critical_badge,
                 "수강기호": sym_val or "-",
                 "과목": row.get("과목", ""),
                 "학년": row.get("학년", ""),
                 "강사명": inst,
+
+                # 2. 강의명 검수 우선순위
                 "강좌명 일치여부": row.get("강좌명 일치여부", "-"),
                 "RMS 강좌명": rms_title,
                 "PDF 강좌명": pdf_title or "-",
-                "최종검수상태": status_val,
-                "오류상세내역": row.get("오류 상세 내역", ""),
-                "자동생성_수정요청요약": row.get("자동 생성된 수정 요청 사항 요약", ""),
                 "PDF 페이지": row.get("PDF 페이지", "-"),
-                "총수강생(가등록포함)": tot_stu,
-                "결제완료인원": paid_stu,
-                "미결제(가등록)": unpaid_stu if unpaid_stu >= 0 else 0,
-                "결제율(%)": row.get("결제율(%)", 0.0),
-                "판매상태": sale_status_str,
+
+                # 3. 일정 및 회차 검수 우선순위
                 "RMS 개강~종강(회차)": row.get("RMS 개강~종강(회차)", ""),
                 "PDF 개요 개강~종강(회차)": row.get("PDF 개요 개강~종강(회차)", ""),
                 "PDF 1월진도표(첫날~끝날/실제회차)": row.get("PDF 1월진도표(첫날~끝날/회차)", ""),
+
+                # 4. 시간(진행시간 포함) 검수 우선순위
+                "RMS 수업시간": str(row.get("RMS 수업시간", "") or format_schedule_with_duration(row.get("간결수업시간", ""))).strip(),
+                "PDF 수업시간": str(row.get("PDF 수업시간", "") or ("-" if "미수록" in str(row.get("검수상태", "")) else "")).strip(),
+                "수업시간 비교": str(row.get("수업시간 비교", "") or "").strip(),
+
+                # 5. 수강료 검수 우선순위
                 "RMS 수강료": rms_fee,
                 "PDF 수강료": pdf_fee,
-                "RMS 수업시간": row.get("수업시간 비교", "").split(" / ")[0].replace("RMS: ", "") if " / " in str(row.get("수업시간 비교", "")) else row.get("수업시간 비교", ""),
-                "PDF 수업시간": row.get("수업시간 비교", "").split(" / ")[1].replace("PDF: ", "") if " / " in str(row.get("수업시간 비교", "")) else "",
-                "바자관시수 비교": row.get("바자관시수 비교", ""),
-                # 3. 문장/맞춤법/기호/AI 네이밍 정보
-                "맞춤법오류건수": len(sp_list),
-                "맞춤법교정요약(원문->수정)": " | ".join(sp_list) if sp_list else "오류 없음",
 
-                "긴문장축약건수": len(lg_list),
-                "긴문장축약요약(간결형/개조식)": " // ".join(lg_list) if lg_list else "축약 대상 없음",
+                # 6. T수(바자관 인정기준) 검수 우선순위
+                "RMS 바자관": row.get("RMS 바자관", "-"),
+                "PDF 바자관": row.get("PDF 바자관", "-"),
+                "바자관시수 비교": row.get("바자관시수 비교", ""),
+
+                # 7. 오류 상세 및 조치 요청
+                "오류상세내역": row.get("오류 상세 내역", ""),
+                "자동생성_수정요청요약": row.get("자동 생성된 수정 요청 사항 요약", ""),
+
+                # 8. AI 네이밍 제안 및 부가 상태
                 "강의명판정(유지/수정추천)": ai_info.get("판정결과", "미분석"),
-                "AI_임팩트점수": ai_info.get("임팩트점수", "-"),
-                "AI_판정사유": ai_info.get("판정사유", "-"),
                 "AI추천강의명1(직관·시그니처)": ai_info.get("추천1", "-"),
                 "AI추천강의명2(킬러·임팩트)": ai_info.get("추천2", "-"),
+                "강의상태": sale_status_str,
+                "강좌코드": str(row.get("강좌코드", "") or "").strip(),
                 "검수생성일시": download_dt,
             })
 
@@ -328,43 +355,50 @@ def build_all_in_one_master_df(
                     s_sym_val = "-"
 
             master_rows.append({
+                # 1. 기본 식별 및 검수 상태
                 "No": s_no or (len(master_rows) + 1),
-                "강의상태": "[판매중지]",
+                "최종검수상태": "⚪ RMS 판매중지 (검수 제외 강좌)",
                 "중대오류": "-",
                 "수강기호": s_sym_val or "-",
                 "과목": s_row.get("과목", ""),
                 "학년": s_row.get("학년", ""),
                 "강사명": s_inst,
+
+                # 2. 강의명 검수 우선순위
                 "강좌명 일치여부": "-",
                 "RMS 강좌명": s_title,
                 "PDF 강좌명": "-",
-                "최종검수상태": "⚪ RMS 판매중지 (검수 제외 강좌)",
-                "오류상세내역": "RMS 상에서 판매중지로 등록되어 검수에서 제외되었습니다.",
-                "자동생성_수정요청요약": "사전 검수 시 상단 필터 해제 필요",
                 "PDF 페이지": "-",
-                "총수강생(가등록포함)": s_row.get("가등록포함수강생수", 0),
-                "결제완료인원": s_row.get("결제인원", 0),
-                "미결제(가등록)": s_row.get("가등록(미결제)", 0),
-                "결제율(%)": s_row.get("결제율(%)", 0.0),
-                "판매상태": "[판매중지]",
+
+                # 3. 일정 및 회차 검수 우선순위
                 "RMS 개강~종강(회차)": f"{s_row.get('개강일_짧은표시', '')}~{s_row.get('종강일_짧은표시', '')} ({s_row.get('회차', 0)}회)",
                 "PDF 개요 개강~종강(회차)": "-",
                 "PDF 1월진도표(첫날~끝날/실제회차)": "-",
+
+                # 4. 시간(진행시간 포함) 검수 우선순위
+                "RMS 수업시간": str(s_row.get("수업시간_진행시간포함", "") or format_schedule_with_duration(s_row.get("간결수업시간", ""))).strip(),
+                "PDF 수업시간": "-",
+                "수업시간 비교": "-",
+
+                # 5. 수강료 검수 우선순위
                 "RMS 수강료": s_row.get("수강료", 0),
                 "PDF 수강료": "-",
-                "RMS 수업시간": s_row.get("간결수업시간", ""),
-                "PDF 수업시간": "-",
-                "바자관시수 비교": "-",
-                "맞춤법오류건수": 0,
-                "맞춤법교정요약(원문->수정)": "-",
 
-                "긴문장축약건수": 0,
-                "긴문장축약요약(간결형/개조식)": "-",
+                # 6. T수(바자관 인정기준) 검수 우선순위
+                "RMS 바자관": s_row.get("바자관시수", s_row.get("바자관 인정기준", "-")),
+                "PDF 바자관": "-",
+                "바자관시수 비교": "-",
+
+                # 7. 오류 상세 및 조치 요청
+                "오류상세내역": "RMS 상에서 판매중지로 등록되어 검수에서 제외되었습니다.",
+                "자동생성_수정요청요약": "사전 검수 시 상단 필터 해제 필요",
+
+                # 8. AI 네이밍 제안 및 부가 상태
                 "강의명판정(유지/수정추천)": "-",
-                "AI_임팩트점수": "-",
-                "AI_판정사유": "-",
                 "AI추천강의명1(직관·시그니처)": "-",
                 "AI추천강의명2(킬러·임팩트)": "-",
+                "강의상태": "[판매중지]",
+                "강좌코드": str(s_row.get("강좌코드", "") or "").strip(),
                 "검수생성일시": download_dt,
             })
 
@@ -384,28 +418,12 @@ def build_multi_section_report_tsv(
     """
     구글 스프레드시트 A1 셀에 'Ctrl+V' 한 번으로 모든 정보를 위에서 아래로
     섹션별 구분선과 함께 일괄 붙여넣을 수 있는 Multi-Section TSV 문자열을 생성합니다.
+    (검수 우선순위: 강의명 -> 일정/회차 -> 시간 -> 수강료 -> T수 순서 정렬)
     """
     rms_sum = crosscheck_result.get("rms_summary", {}) or {}
+    kpi = crosscheck_result.get("kpi", {}) or {}
     all_in_one_df = build_all_in_one_master_df(crosscheck_result, target_ym=target_ym)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-    # 스냅샷 비교 데이터
-    avail_snaps = get_available_snapshots()
-    norm_target = normalize_snapshot_key(target_ym)
-    snap_b = snapshot_b_key or (norm_target if norm_target in avail_snaps else (avail_snaps[-1] if avail_snaps else norm_target))
-    snap_a = snapshot_a_key
-    if not snap_a:
-        if snap_b in avail_snaps:
-            b_idx = avail_snaps.index(snap_b)
-            snap_a = avail_snaps[b_idx - 1] if b_idx > 0 else snap_b
-        elif len(avail_snaps) >= 2:
-            snap_a = avail_snaps[-2]
-        else:
-            snap_a = snap_b
-
-    comp_res = compare_two_snapshots(snap_a, snap_b)
-    kpi = comp_res.get("kpi", {})
-    comp_snap_df = comp_res.get("comparison_df", pd.DataFrame())
 
     tsv_lines: List[str] = []
 
@@ -425,55 +443,39 @@ def build_multi_section_report_tsv(
             tsv_lines.append("\t".join(row_vals))
 
     # =========================================================================
-    # [섹션 1] 전체 요약 헤드라인
+    # [섹션 1] 전체 검수 요약 헤드라인
     # =========================================================================
     tsv_lines.append("=" * 70)
-    tsv_lines.append("📋 [러셀대치 RMS ↔ 강의계획서 PDF 종합 검수 및 수강생 통계 전체 리포트]")
-    tsv_lines.append(f"생성일시: {now_str} KST (시스템 버전: {APP_VERSION})\t검수 기준 연월: {target_ym}\t스냅샷 비교: {kpi.get('label_a', snap_a)} vs {kpi.get('label_b', snap_b)}")
+    tsv_lines.append("📋 [러셀대치 RMS ↔ 강의계획서 PDF 종합 정밀 검수 리포트]")
+    tsv_lines.append(f"생성일시: {now_str} KST (시스템 버전: {APP_VERSION})\t검수 기준 연월: {target_ym}")
     tsv_lines.append(
         f"총 강좌수: {rms_sum.get('total_courses', 0)}건\t"
-        f"총 수강생: {rms_sum.get('total_students', 0):,}명\t"
-        f"결제완료 인원: {rms_sum.get('paid_students', 0):,}명\t"
-        f"미결제 가등록: {rms_sum.get('unpaid_students', 0):,}명\t"
-        f"수강생 결제율: {rms_sum.get('payment_rate', 0.0)}%"
+        f"정상 일치: {kpi.get('match_exact', 0)}건\t"
+        f"문구 오류: {kpi.get('match_warn', 0)}건\t"
+        f"중대 오류: {kpi.get('critical_errors', 0)}건\t"
+        f"PDF 미수록: {kpi.get('missing_pdf', 0)}건"
     )
     tsv_lines.append("=" * 70)
     tsv_lines.append("")
 
     # =========================================================================
-    # [섹션 2] 강사별 매월 20일 기준 비교 통계표
+    # [섹션 2] 전 강좌 올인원(All-in-One) 정밀 검수 종합표 (검수 우선순위 셀 배치)
     # =========================================================================
-    tsv_lines.append("■ [섹션 2] 강사별 매월 20일 기준 1:1 정밀 비교 통계 (Full Outer Join)")
-    tsv_lines.append(
-        f"비교 요약:\t강좌수 증감: {'+' if kpi.get('courses_diff', 0) > 0 else ''}{kpi.get('courses_diff', 0)}건\t"
-        f"결제완료 증감: {'+' if kpi.get('paid_diff', 0) > 0 else ''}{kpi.get('paid_diff', 0):,}명 ({'+' if kpi.get('paid_pct', 0) > 0 else ''}{kpi.get('paid_pct', 0)}%)\t"
-        f"총수강생 증감: {'+' if kpi.get('students_diff', 0) > 0 else ''}{kpi.get('students_diff', 0):,}명\t"
-        f"결제율 변화: {'+' if kpi.get('rate_diff', 0) > 0 else ''}{kpi.get('rate_diff', 0)}%p"
-    )
-    _df_to_tsv(comp_snap_df)
-    tsv_lines.append("")
-
-    # =========================================================================
-    # [섹션 3] 전 강좌 올인원(All-in-One) 정밀 검수 및 AI 추천 강의명 통합표
-    # =========================================================================
-    tsv_lines.append("■ [섹션 3] 전 강좌 올인원(All-in-One) 정밀 검수 및 AI 추천 강의명 통합표")
+    tsv_lines.append("■ [섹션 2] 전 강좌 올인원(All-in-One) 정밀 검수 종합표 (강의명 ➔ 일정/회차 ➔ 시간 ➔ 수강료 ➔ T수 순)")
     _df_to_tsv(all_in_one_df)
     tsv_lines.append("")
 
     # =========================================================================
-    # [섹션 4] 강좌별 국어 맞춤법 교정 및 긴 문장 축약 상세 내역
+    # [섹션 3] 강좌별 국어 맞춤법 교정 및 긴 문장 축약 상세 내역
     # =========================================================================
-    tsv_lines.append("■ [섹션 4-1] 맞춤법·기호(■)통일 & 문장축약 통합 검수 내역")
+    tsv_lines.append("■ [섹션 3] 맞춤법·기호(■)통일 & 문장축약 통합 검수 내역")
     comb_proof_df = crosscheck_result.get("combined_proofread_df", pd.DataFrame())
     if comb_proof_df is None or comb_proof_df.empty:
         comb_proof_df = crosscheck_result.get("spelling_df", pd.DataFrame())
     _df_to_tsv(comb_proof_df)
     tsv_lines.append("")
 
-    tsv_lines.append("■ [섹션 4-2] 긴 문장 간략화 (서술형/개조식 축약) 상세 내역")
-    long_sentence_df = crosscheck_result.get("long_sentence_df", pd.DataFrame())
-    _df_to_tsv(long_sentence_df)
-    tsv_lines.append("")
+    return "\n".join(tsv_lines)
 
     return "\n".join(tsv_lines)
 

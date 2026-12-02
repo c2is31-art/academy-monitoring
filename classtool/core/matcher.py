@@ -26,7 +26,10 @@ import pandas as pd
 from rapidfuzz import fuzz
 
 from parsers.rms_parser import (
+    calc_duration_label,
+    calc_duration_minutes,
     extract_rms_summary,
+    format_schedule_with_duration,
     format_short_md_with_weekday,
     generate_instructor_student_summary,
     get_korean_weekday,
@@ -340,8 +343,14 @@ def verify_course_title_match(rms_title: str, pdf_title: str) -> Dict[str, Any]:
             "pdf_brackets": [],
         }
 
-    r_clean = re.sub(r"\s+", " ", str(rms_title)).strip()
-    p_clean = re.sub(r"\s+", " ", str(pdf_title)).strip()
+    # 대괄호 ] 뒤 단순 공백 차이 무시 정규화 (예: [기본반] 시간부족 vs [기본반]시간부족)
+    def _normalize_title_brackets(title: str) -> str:
+        s = re.sub(r"\]\s*", "] ", str(title or ""))
+        s = re.sub(r"\s+", " ", s).strip()
+        return s
+
+    r_clean = _normalize_title_brackets(rms_title)
+    p_clean = _normalize_title_brackets(pdf_title)
 
     r_brackets = extract_leading_brackets(r_clean)
     p_brackets = extract_leading_brackets(p_clean)
@@ -370,15 +379,15 @@ def verify_course_title_match(rms_title: str, pdf_title: str) -> Dict[str, Any]:
     p_br_str = "".join(p_brackets) if p_brackets else "(대괄호 없음)"
 
     if bracket_diff and body_diff:
-        match_status = "🔴 대괄호·문구 불일치"
-        err_detail = f"강좌명 대괄호 및 문구 불일치 (RMS: '{r_clean}' ≠ PDF: '{p_clean}')"
-        fix_req = f"PDF 강좌명을 RMS와 대괄호 포함 100% 일치하도록 수정: '{r_clean}'"
+        match_status = "🟡 [강좌명 문구/대괄호 차이]"
+        err_detail = f"강좌명 대괄호 및 문구 차이 (RMS: '{r_clean}' ≠ PDF: '{p_clean}')"
+        fix_req = f"PDF 강좌명을 RMS와 대괄호 포함 일치하도록 수정: '{r_clean}'"
     elif bracket_diff:
-        match_status = "🔴 대괄호 불일치"
-        err_detail = f"강좌명 앞단 대괄호 불일치 (RMS: {r_br_str} ≠ PDF: {p_br_str})"
+        match_status = "🟡 [강좌명 대괄호 차이]"
+        err_detail = f"강좌명 앞단 대괄호 차이 (RMS: {r_br_str} ≠ PDF: {p_br_str})"
         fix_req = f"PDF 강좌명 앞단 대괄호를 RMS('{r_br_str}')와 동일하게 수정: '{r_clean}'"
     else:
-        match_status = "🟡 문구 표기 차이"
+        match_status = "🟡 [강좌명 문구 차이]"
         err_detail = f"강좌명 본문 문구 차이 (RMS: '{r_body}' ≠ PDF: '{p_body}')"
         fix_req = f"PDF 강좌명을 RMS('{r_clean}')와 일치하도록 수정"
 
@@ -551,6 +560,35 @@ def calculate_inquiry_match_score(
     return score
 
 
+def get_expected_unit_fee(
+    duration_minutes: int,
+    subject: str = "",
+    title: str = "",
+) -> Optional[List[int]]:
+    """
+    수업 진행 시간(분) 및 과목에 따른 학원 표준 회차당 수강료(단가) 목록 반환
+    - 180분 (3시간): 회당 80,000원 (국어, 수학, 영어 등 전 과목)
+      * 4회 = 320,000원 / 8회 = 640,000원
+    - 210분 (3시간 30분): 회당 85,000원 (일반 단과 전 과목)
+      * 4회 = 340,000원 / 5회 = 425,000원 / 6회 = 510,000원 / 8회 = 680,000원
+      * 논술 과목의 경우 85,000원 또는 90,000원 인정
+    - 240분 (4시간): 회당 100,000원
+      * 4회 = 400,000원
+    """
+    if not duration_minutes or duration_minutes <= 0:
+        return None
+    subj_title = str(subject or "") + " " + str(title or "")
+    if 170 <= duration_minutes <= 190:
+        return [80000]
+    if 200 <= duration_minutes <= 220:
+        if "논술" in subj_title:
+            return [85000, 90000]
+        return [85000]
+    if 230 <= duration_minutes <= 250:
+        return [100000]
+    return None
+
+
 def verify_rms_vs_pdf_course(
     rms_row: pd.Series,
     pdf_row: pd.Series,
@@ -592,6 +630,9 @@ def verify_rms_vs_pdf_course(
     r_start = str(rms_row.get("전체시작시간", "") or rms_row.get("시작시간", "")).strip()
     r_full_keys = list(rms_row.get("요일전체시간키_리스트", []) or [])
     r_compact_sched = str(rms_row.get("간결수업시간", "") or rms_row.get("표준수업시간", "")).strip()
+    r_sched_with_dur = str(rms_row.get("수업시간_진행시간포함", "") or format_schedule_with_duration(r_compact_sched)).strip()
+    r_dur_label = str(rms_row.get("수업시간_진행시간", "") or calc_duration_label(r_compact_sched)).strip()
+    r_dur_mins = int(rms_row.get("수업시간_진행분", 0) or calc_duration_minutes(r_compact_sched))
     r_baza = normalize_baza_hours(rms_row.get("바자관시수", rms_row.get("바자관 인정기준", "-")))
 
     # PDF 추출 데이터
@@ -619,6 +660,9 @@ def verify_rms_vs_pdf_course(
     p_start = str(pdf_row.get("전체시작시간", "") or pdf_row.get("시작시간", "")).strip()
     p_full_keys = list(pdf_row.get("요일전체시간키_리스트", []) or [])
     p_compact_sched = str(pdf_row.get("간결수업시간", "") or pdf_row.get("표준수업시간", "")).strip()
+    p_sched_with_dur = str(pdf_row.get("수업시간_진행시간포함", "") or format_schedule_with_duration(p_compact_sched)).strip()
+    p_dur_label = str(pdf_row.get("수업시간_진행시간", "") or calc_duration_label(p_compact_sched)).strip()
+    p_dur_mins = int(pdf_row.get("수업시간_진행분", 0) or calc_duration_minutes(p_compact_sched))
     p_baza = normalize_baza_hours(pdf_row.get("바자관시수", "-"))
 
     # PDF 1월 진도표 역산 데이터
@@ -670,6 +714,43 @@ def verify_rms_vs_pdf_course(
         error_details.append(f"회차당 단가 불일치: RMS {r_unit_fee:,}원 ≠ PDF {p_unit_fee:,}원")
         fix_requests.append(f"회차당 수강료 {p_unit_fee:,}원 → {r_unit_fee:,}원으로 수정 필요")
         error_columns.update(["RMS 수강료", "PDF 수강료"])
+
+    # 1-4) 수업시간(진행 시간: 3시간 / 3시간 30분 / 4시간) 대비 표준 수강료(단가 테이블) 검증
+    r_exp_units = get_expected_unit_fee(r_dur_mins, r_subj, r_title)
+    r_fee_unit_err = False
+    if r_exp_units and r_sess > 0 and r_fee > 0:
+        r_actual_unit = r_unit_fee if r_unit_fee > 0 else (r_fee // r_sess)
+        if r_actual_unit not in r_exp_units:
+            r_fee_unit_err = True
+            error_tags.append("🔴 [수강료 단가오류]")
+            expected_r_fee = r_exp_units[0] * r_sess
+            r_dur_disp = f"{r_dur_mins // 60}시간" if (r_dur_mins % 60 == 0) else f"{r_dur_mins // 60}시간 {r_dur_mins % 60}분"
+            error_details.append(
+                f"RMS 수강료 단가 오류: {r_dur_disp} 수업(기준단가 회당 {r_exp_units[0]:,}원) {r_sess}회 예상 수강료는 {expected_r_fee:,}원이나, "
+                f"RMS에 {r_fee:,}원(회당 {r_actual_unit:,}원)으로 오기재됨"
+            )
+            fix_requests.append(
+                f"RMS 수강료를 {r_fee:,}원 → {expected_r_fee:,}원(회당 {r_exp_units[0]:,}원)으로 정정하거나 수업시간 확인 필요"
+            )
+            error_columns.update(["RMS 수강료", "RMS 수업시간", "중대오류"])
+
+    p_exp_units = get_expected_unit_fee(p_dur_mins, p_subj, p_title)
+    p_fee_unit_err = False
+    if p_exp_units and p_sess > 0 and p_fee > 0:
+        p_actual_unit = p_unit_fee if p_unit_fee > 0 else (p_fee // p_sess)
+        if p_actual_unit not in p_exp_units:
+            p_fee_unit_err = True
+            error_tags.append("🔴 [수강료 단가오류]")
+            expected_p_fee = p_exp_units[0] * p_sess
+            p_dur_disp = f"{p_dur_mins // 60}시간" if (p_dur_mins % 60 == 0) else f"{p_dur_mins // 60}시간 {p_dur_mins % 60}분"
+            error_details.append(
+                f"PDF 수강료 단가 오류: {p_dur_disp} 수업(기준단가 회당 {p_exp_units[0]:,}원) {p_sess}회 예상 수강료는 {expected_p_fee:,}원이나, "
+                f"PDF에 {p_fee:,}원(회당 {p_actual_unit:,}원)으로 오기재됨"
+            )
+            fix_requests.append(
+                f"PDF 수강료를 {p_fee:,}원 → {expected_p_fee:,}원(회당 {p_exp_units[0]:,}원)으로 정정하거나 수업시간 확인 필요"
+            )
+            error_columns.update(["PDF 수강료", "PDF 수업시간", "중대오류"])
 
     # ------------------------------------------------------------------
     # 규칙 2: 회차 3중 검증 (RMS 회차 vs PDF 개요 회차 vs PDF 1월 진도표 날짜 수)
@@ -800,19 +881,38 @@ def verify_rms_vs_pdf_course(
     sched_matched = (r_full_keys == p_full_keys) if (r_full_keys and p_full_keys) else (
         (r_days_str == p_days_str) and (r_start == p_start)
     )
-    if not sched_matched and (r_compact_sched and p_compact_sched):
+    # 또한 시작-종료 시간 차이(진행 분)가 둘 다 계산되었는데 불일치하는 경우 불일치 처리
+    if sched_matched and (r_dur_mins > 0 and p_dur_mins > 0 and r_dur_mins != p_dur_mins):
+        sched_matched = False
+
+    is_sched_err = False
+    if not sched_matched and (r_sched_with_dur and p_sched_with_dur):
+        is_sched_err = True
         error_tags.append("🔴 [수업시간 불일치]")
-        error_details.append(f"수업시간 불일치: RMS '{r_compact_sched}' ≠ PDF '{p_compact_sched}'")
-        fix_requests.append(f"수업시간 표기 확인 및 수정 필요 (RMS: {r_compact_sched} vs PDF: {p_compact_sched})")
-        error_columns.add("수업시간 비교")
+        error_details.append(f"수업시간 불일치: RMS [{r_sched_with_dur}] ≠ PDF [{p_sched_with_dur}]")
+        fix_requests.append(f"수업시간 표기 확인 및 수정 필요 (RMS: {r_sched_with_dur} vs PDF: {p_sched_with_dur})")
+        error_columns.update(["수업시간 비교", "RMS 수업시간", "PDF 수업시간"])
 
     baza_matched = True
-    if r_baza != "-" and p_baza != "-" and r_baza != p_baza:
+    if r_baza != "-" and p_baza != "-":
+        if r_baza != p_baza:
+            baza_matched = False
+            error_tags.append("🔴 [바자관 인정기준 불일치]")
+            error_details.append(f"바자관 인정기준(시수) 불일치: RMS {r_baza} ≠ PDF 상단 {p_baza}")
+            fix_requests.append(f"PDF 상단 바자관 인정기준(시수) 표기를 {p_baza} → {r_baza}로 수정 필요")
+            error_columns.update(["RMS 바자관", "PDF 바자관", "바자관시수 비교"])
+    elif r_baza != "-" and p_baza == "-":
         baza_matched = False
-        error_tags.append("🔴 [바자관 시수 불일치]")
-        error_details.append(f"바자관 시수 불일치: RMS {r_baza} ≠ PDF {p_baza}")
-        fix_requests.append(f"PDF 상단 바자관 시수를 {p_baza} → {r_baza}로 수정 필요")
-        error_columns.add("바자관시수 비교")
+        error_tags.append("🔴 [바자관 PDF 미표기]")
+        error_details.append(f"바자관 인정기준 누락: RMS는 {r_baza}이나 PDF 상단에 시수(3T·6T 등) 미표기(-)")
+        fix_requests.append(f"PDF 상단에 바자관 인정기준 '{r_baza}' 표기 추가 필요")
+        error_columns.update(["RMS 바자관", "PDF 바자관", "바자관시수 비교"])
+    elif r_baza == "-" and p_baza != "-":
+        baza_matched = False
+        error_tags.append("🔴 [바자관 RMS 미표기]")
+        error_details.append(f"바자관 인정기준 불일치: RMS는 미표기(-)이나 PDF 상단에 {p_baza}로 표기됨")
+        fix_requests.append(f"바자관 인정기준 확인 필요 (RMS 미표기 vs PDF 상단 {p_baza})")
+        error_columns.update(["RMS 바자관", "PDF 바자관", "바자관시수 비교"])
 
     # ------------------------------------------------------------------
     # 규칙 6: 과목 및 강좌명(슬로건 포함) 비교
@@ -831,16 +931,10 @@ def verify_rms_vs_pdf_course(
     # 6. 강좌명 및 앞단 대괄호 완전 일치 정밀 검수
     title_verif = verify_course_title_match(r_title, p_title)
     if not title_verif["is_exact_match"]:
-        if title_verif["has_bracket_error"]:
-            error_tags.append("🔴 [강좌명 대괄호 불일치]")
-            error_details.append(title_verif["error_detail"])
-            error_columns.add("강좌명")
-            fix_requests.append(title_verif["fix_request"])
-        else:
-            error_tags.append("🟡 [강좌명 문구 차이]")
-            error_details.append(title_verif["error_detail"])
-            error_columns.add("강좌명")
-            fix_requests.append(title_verif["fix_request"])
+        error_tags.append(title_verif["match_status"])
+        error_details.append(title_verif["error_detail"])
+        error_columns.add("강좌명")
+        fix_requests.append(title_verif["fix_request"])
 
     if r_pure_title != p_pure_title:
         if sim_slogan >= 85.0 and sim_title < 60.0:
@@ -858,45 +952,84 @@ def verify_rms_vs_pdf_course(
 
     # 비교 문자열 생성
     if sched_matched:
-        sched_compare_str = f"✅ {r_compact_sched}"
+        sched_compare_str = f"✅ {r_sched_with_dur}"
     else:
-        sched_compare_str = f"🔴 RMS: {r_compact_sched} ≠ PDF: {p_compact_sched}"
+        sched_compare_str = f"🔴 RMS: {r_sched_with_dur} ≠ PDF: {p_sched_with_dur}"
 
     if baza_matched:
-        baza_compare_str = f"✅ {r_baza}" if r_baza != "-" else p_baza
+        if r_baza != "-" and p_baza != "-":
+            baza_compare_str = f"✅ {r_baza} (RMS {r_baza} = PDF {p_baza})"
+        else:
+            baza_compare_str = "-"
     else:
-        baza_compare_str = f"🔴 RMS:{r_baza} ≠ PDF:{p_baza}"
+        r_baza_disp = r_baza if r_baza != "-" else "미표기(-)"
+        p_baza_disp = p_baza if p_baza != "-" else "미표기(-)"
+        baza_compare_str = f"🔴 RMS:{r_baza_disp} ≠ PDF:{p_baza_disp}"
 
     has_error = len(error_tags) > 0
     has_red_error = any("🔴" in t for t in error_tags)
 
-    # 수강료 및 수강회차 중대 오류 판별
+    # 강좌명(문구/대괄호)만 다르고 나머지(수강료/회차/일정/시간/바자관)는 모두 일치하는 경우 판별
+    is_title_only_diff = (
+        has_error
+        and not has_red_error
+        and all("강좌명" in t or "문구" in t or "대괄호" in t for t in error_tags)
+    )
+
+    # 수강료 및 수강회차/일정/시간 중대 오류 판별
     is_fee_err = bool(
         fee_mismatch
         or any("수강료" in t or "단가" in t for t in error_tags)
         or (p_fee > 0 and r_fee > 0 and p_fee != r_fee)
     )
     is_sess_err = bool(
-        any("🔴 [회차 불일치]" in t for t in error_tags)
+        any("회차 불일치" in t for t in error_tags)
         or (p_sess > 0 and r_sess > 0 and p_sess != r_sess)
     )
+    is_other_crit_err = bool(
+        any(
+            "개강일 불일치" in t
+            or "종강일 불일치" in t
+            or "진도표 날짜/요일 오타" in t
+            or "수업시간 불일치" in t
+            or "바자관" in t
+            for t in error_tags
+        )
+    )
 
-    if is_fee_err and is_sess_err:
+    if not has_error or is_title_only_diff:
+        critical_error_badge = "-"
+    elif is_fee_err and is_sess_err:
         critical_error_badge = "🚨 수강료·회차 불일치"
     elif is_fee_err:
         critical_error_badge = "🚨 수강료 불일치"
     elif is_sess_err:
         critical_error_badge = "🚨 회차 불일치"
+    elif is_sched_err:
+        critical_error_badge = "🚨 수업시간 불일치"
+    elif is_other_crit_err:
+        if any("개강일" in t or "종강일" in t or "진도표" in t for t in error_tags):
+            critical_error_badge = "🚨 일정·진도표 불일치"
+        elif any("바자관" in t for t in error_tags):
+            critical_error_badge = "🚨 바자관 불일치"
+        else:
+            critical_error_badge = "🚨 세부정보 불일치"
     else:
         critical_error_badge = "-"
 
     if is_fee_err:
-        error_columns.update(["RMS 수강료", "PDF 수강료", "중대오류"])
+        error_columns.update(["RMS 수강료", "PDF 수강료"])
     if is_sess_err:
-        error_columns.update(["RMS 개강~종강(회차)", "PDF 개요 개강~종강(회차)", "PDF 1월진도표(첫날~끝날/회차)", "중대오류"])
+        error_columns.update(["RMS 개강~종강(회차)", "PDF 개요 개강~종강(회차)", "PDF 1월진도표(첫날~끝날/회차)"])
+    if is_sched_err:
+        error_columns.update(["수업시간 비교", "RMS 수업시간", "PDF 수업시간"])
+    if critical_error_badge != "-":
+        error_columns.add("중대오류")
 
     if has_red_error:
         status_badge = "🔴 오류 (" + ", ".join(t.replace("🔴 ", "").replace("🟡 ", "") for t in error_tags) + ")"
+    elif is_title_only_diff:
+        status_badge = "🟡 문구오류 ([강좌명 문구/대괄호 차이])"
     elif has_error:
         status_badge = "🟡 확인필요 (" + ", ".join(t.replace("🟡 ", "") for t in error_tags) + ")"
     else:
@@ -921,10 +1054,17 @@ def verify_rms_vs_pdf_course(
         "error_columns": list(error_columns),
         "title_similarity": best_title_sim,
         "sched_compare_str": sched_compare_str,
+        "r_sched_with_dur": r_sched_with_dur,
+        "p_sched_with_dur": p_sched_with_dur,
+        "r_dur_label": r_dur_label,
+        "r_dur_mins": r_dur_mins,
+        "p_dur_label": p_dur_label,
+        "p_dur_mins": p_dur_mins,
         "baza_compare_str": baza_compare_str,
         "fee_mismatch": fee_mismatch,
         "is_fee_err": is_fee_err,
         "is_sess_err": is_sess_err,
+        "is_sched_err": is_sched_err,
         "critical_error_badge": critical_error_badge,
     }
 
@@ -1091,6 +1231,7 @@ def run_rms_pdf_crosscheck(
     kpi_session_err = 0
     kpi_date_err = 0
     kpi_sched_typo = 0
+    kpi_baza_err = 0
     kpi_title_mismatch = 0
     kpi_bracket_mismatch = 0
     kpi_title_exact = 0
@@ -1122,6 +1263,9 @@ def run_rms_pdf_crosscheck(
         r_title = str(r_row.get("강좌명", "")).strip()
         r_pure_title = str(r_row.get("순수강좌명", "")).strip()
         r_compact_sched = str(r_row.get("간결수업시간", "") or r_row.get("표준수업시간", "")).strip()
+        r_sched_with_dur = str(r_row.get("수업시간_진행시간포함", "") or format_schedule_with_duration(r_compact_sched)).strip()
+        r_dur_label = str(r_row.get("수업시간_진행시간", "") or calc_duration_label(r_compact_sched)).strip()
+        r_dur_mins = int(r_row.get("수업시간_진행분", 0) or calc_duration_minutes(r_compact_sched))
         r_open = str(r_row.get("개강일", "")).strip()
         r_close = str(r_row.get("종강일", "")).strip()
         r_open_short = str(r_row.get("개강일_짧은표시", "") or format_short_md_with_weekday(r_open)).strip()
@@ -1169,6 +1313,7 @@ def run_rms_pdf_crosscheck(
             p_fee_disp = str(p_row.get("수강료_표시", "-")).strip()
             p_book_disp = str(p_row.get("교재비_표시", "-")).strip()
             p_jan_dates_str = str(p_row.get("진도표_1월_날짜문자열", "-")).strip()
+            p_baza_val = normalize_baza_hours(p_row.get("바자관시수", "-"))
 
             status_badge = ver["status_badge"]
             detail_str = ver["detail_str"]
@@ -1196,12 +1341,17 @@ def run_rms_pdf_crosscheck(
                     kpi_date_err += 1
                 if any("진도표 날짜/요일 오타" in t for t in err_tags):
                     kpi_sched_typo += 1
+                if any("바자관" in t for t in err_tags):
+                    kpi_baza_err += 1
             else:
                 kpi_normal += 1
 
             p_fee_int = int(p_row.get("수강료", 0) or 0)
             p_sess_int = int(p_row.get("회차", 0) or 0)
             p_jan_sess_int = int(p_row.get("진도표_1월_실제회차", 0) or 0)
+            p_sched_with_dur = ver.get("p_sched_with_dur", "")
+            p_dur_label = ver.get("p_dur_label", "")
+            p_dur_mins = ver.get("p_dur_mins", 0)
             critical_badge = ver.get("critical_error_badge", "-")
         else:
             inst_display = r_inst
@@ -1212,11 +1362,15 @@ def run_rms_pdf_crosscheck(
             p_fee_disp = "-"
             p_book_disp = "-"
             p_jan_dates_str = "-"
+            p_baza_val = "-"
+            p_sched_with_dur = "-"
+            p_dur_label = "-"
+            p_dur_mins = 0
             status_badge = "⚪ PDF 미수록"
             critical_badge = "-"
             detail_str = "업로드된 강의계획서 PDF 내 미수록"
             fix_summary_str = "PDF 강의계획서 원고 수령 및 수록 확인 필요"
-            sched_compare_str = f"RMS: {r_compact_sched} (PDF 미수록)"
+            sched_compare_str = f"RMS: {r_sched_with_dur} (PDF 미수록)"
             baza_compare_str = f"RMS: {r_baza} (PDF 미수록)"
             err_cols = []
             err_tags = []
@@ -1225,6 +1379,27 @@ def run_rms_pdf_crosscheck(
             p_fee_int = 0
             p_sess_int = 0
             p_jan_sess_int = 0
+
+            # PDF 미수록 강좌라도 RMS 자체의 수업시간 대비 수강료 단가 오류 검사
+            r_exp_units = get_expected_unit_fee(r_dur_mins, r_subj, r_title)
+            if r_exp_units and r_sessions > 0 and r_fee > 0:
+                r_actual_unit = r_unit_fee if r_unit_fee > 0 else (r_fee // r_sessions)
+                if r_actual_unit not in r_exp_units:
+                    critical_badge = "🚨 수강료 단가오류"
+                    expected_r_fee = r_exp_units[0] * r_sessions
+                    r_dur_disp = f"{r_dur_mins // 60}시간" if (r_dur_mins % 60 == 0) else f"{r_dur_mins // 60}시간 {r_dur_mins % 60}분"
+                    detail_str = (
+                        f"업로드된 강의계획서 PDF 내 미수록 / "
+                        f"RMS 수강료 단가 오류: {r_dur_disp} 수업(기준단가 회당 {r_exp_units[0]:,}원) {r_sessions}회 예상 수강료는 {expected_r_fee:,}원이나, "
+                        f"RMS에 {r_fee:,}원(회당 {r_actual_unit:,}원)으로 오기재됨 (3시간 30분 단가 오적용 의심)"
+                    )
+                    fix_summary_str = (
+                        f"PDF 원고 수령 필요 / RMS 수강료를 {r_fee:,}원 → {expected_r_fee:,}원(회당 {r_exp_units[0]:,}원)으로 정정 필요"
+                    )
+                    err_cols.extend(["RMS 수강료", "RMS 수업시간", "중대오류"])
+                    err_tags.append("🔴 [RMS 수강료 단가오류]")
+                    kpi_fee_err += 1
+                    kpi_error += 1
 
         comparison_rows.append(
             {
@@ -1255,6 +1430,12 @@ def run_rms_pdf_crosscheck(
                 "가등록(미결제)": r_unpaid_stu,
                 "결제율(%)": r_pay_rate,
                 "수업시간 비교": sched_compare_str,
+                "RMS 수업시간": r_sched_with_dur,
+                "PDF 수업시간": p_sched_with_dur,
+                "수업시간_진행시간": r_dur_label,
+                "수업시간_진행분": r_dur_mins,
+                "RMS 바자관": r_baza,
+                "PDF 바자관": p_baza_val,
                 "바자관시수 비교": baza_compare_str,
                 "오류 상세 내역": detail_str,
                 "자동 생성된 수정 요청 사항 요약": fix_summary_str,
@@ -1274,7 +1455,10 @@ def run_rms_pdf_crosscheck(
 
     # 오류 및 수정 필요 강좌 목록 (중대오류(수강료/회차 불일치) 최상단 우선 정렬)
     if not comparison_df.empty:
-        error_df = comparison_df[comparison_df["검수상태"].str.startswith(("🔴", "🟡"))].copy()
+        error_df = comparison_df[
+            comparison_df["검수상태"].str.startswith(("🔴", "🟡"))
+            | comparison_df["중대오류"].astype(str).str.startswith("🚨")
+        ].copy()
         if not error_df.empty:
             error_df["_중대오류순위"] = error_df["중대오류"].apply(lambda x: 0 if str(x).startswith("🚨") else 1)
             error_df = error_df.sort_values(by=["_중대오류순위", "No"]).drop(columns=["_중대오류순위"]).reset_index(drop=True)
@@ -1330,7 +1514,7 @@ def run_rms_pdf_crosscheck(
             p_grade = str(p_row.get("대상학년", "")).strip()
             p_inst = str(p_row.get("강사명_원본", "") or p_row.get("강사명", "")).strip()
             p_title = str(p_row.get("강좌명", "")).strip()
-            p_sched = str(p_row.get("간결수업시간", "") or p_row.get("수업시간_원본", "")).strip()
+            p_sched = str(p_row.get("수업시간_진행시간포함", "") or format_schedule_with_duration(p_row.get("간결수업시간", "") or p_row.get("수업시간_원본", ""))).strip()
             p_baza = str(p_row.get("바자관시수", "-")).strip()
             p_ov_period = str(p_row.get("PDF_개요_기간회차_표시", "-")).strip()
             p_jan_period = str(p_row.get("진도표_1월_기간회차_표시", "-")).strip()
@@ -1547,6 +1731,7 @@ def run_rms_pdf_crosscheck(
             "critical_error_count": sum(1 for r in comparison_rows if str(r.get("중대오류", "-")).startswith("🚨")),
             "date_error_count": kpi_date_err,
             "schedule_typo_count": kpi_sched_typo,
+            "baza_error_count": kpi_baza_err,
             "title_mismatch_count": kpi_title_mismatch,
             "title_bracket_mismatch_count": kpi_bracket_mismatch,
             "title_exact_count": kpi_title_exact,
@@ -1594,13 +1779,15 @@ def generate_pdf_fix_request_messages(
         p_jan_period = row.get("PDF 1월진도표(첫날~끝날/회차)", "")
         r_fee = row.get("RMS 수강료", "")
         p_fee = row.get("PDF 수강료", "")
+        r_baza_msg = row.get("RMS 바자관", "-")
+        p_baza_msg = row.get("PDF 바자관", "-")
         err_detail = row.get("오류 상세 내역", "")
         fix_req = row.get("자동 생성된 수정 요청 사항 요약", "")
 
         block = (
             f"{idx}. [{subj} / {grade}] {inst}T — {p_title} (PDF {p_page} / 강좌코드: {code}, RMS No.{no_val})\n"
-            f"   • RMS 기준 정보 : 개강~종강 {r_period} | 수강료 {r_fee}\n"
-            f"   • PDF 개요 표기 : 개강~종강 {p_ov_period} | 수강료 {p_fee}\n"
+            f"   • RMS 기준 정보 : 개강~종강 {r_period} | 수강료 {r_fee} | 바자관 {r_baza_msg}\n"
+            f"   • PDF 개요 표기 : 개강~종강 {p_ov_period} | 수강료 {p_fee} | 상단 바자관 {p_baza_msg}\n"
             f"   • PDF 1월진도표 : {p_jan_period}\n"
             f"   • 검출된 오류   : {err_detail}\n"
             f"   ▶ [수정 요청]  : {fix_req}"
@@ -1621,8 +1808,8 @@ def generate_pdf_fix_request_messages(
         for c_i, (_, r) in enumerate(grp.iterrows(), start=1):
             inst_lines.append(
                 f"■ {c_i}. [{r.get('학년', '')} {r.get('과목', '')}] {r.get('PDF 강좌명', '')} (PDF {r.get('PDF 페이지', '')})\n"
-                f"  - RMS 등록 기준 : {r.get('RMS 개강~종강(회차)', '')} / 수강료 {r.get('RMS 수강료', '')}\n"
-                f"  - PDF 개요 표기 : {r.get('PDF 개요 개강~종강(회차)', '')} / 수강료 {r.get('PDF 수강료', '')}\n"
+                f"  - RMS 등록 기준 : {r.get('RMS 개강~종강(회차)', '')} / 수강료 {r.get('RMS 수강료', '')} / 바자관 {r.get('RMS 바자관', '-')}\n"
+                f"  - PDF 개요 표기 : {r.get('PDF 개요 개강~종강(회차)', '')} / 수강료 {r.get('PDF 수강료', '')} / 상단 바자관 {r.get('PDF 바자관', '-')}\n"
                 f"  - PDF 1월진도표 : {r.get('PDF 1월진도표(첫날~끝날/회차)', '')}\n"
                 f"  - 확인 필요 사유 : {r.get('오류 상세 내역', '')}\n"
                 f"  ▶ 수정 요청 사항 : {r.get('자동 생성된 수정 요청 사항 요약', '')}\n"
@@ -1672,15 +1859,27 @@ def export_crosscheck_to_excel(
     banner_fill = PatternFill(start_color="EBF5FB", end_color="EBF5FB", fill_type="solid")
     banner_font = Font(name="맑은 고딕", size=10, bold=True, color="1B4F72")
 
-    # 사용자 지정 조건부 서식
-    fill_error_row = PatternFill(start_color="FADBD8", end_color="FADBD8", fill_type="solid")
-    font_error_row = Font(name="맑은 고딕", size=9, bold=False, color="5B1A18")
-    font_error_cell = Font(name="맑은 고딕", size=9, bold=True, color="C00000")
-    fill_error_cell = PatternFill(start_color="F5B7B1", end_color="F5B7B1", fill_type="solid")
+    # 4단계 엄격 분리 조건부 서식 정의
+    # 1. 🟢 이상없음 (✅ 정상): 행 배경색 #EAFAF1, 상태 글자색 #1E8449 볼드
+    fill_normal_row = PatternFill(start_color="EAFAF1", end_color="EAFAF1", fill_type="solid")
+    font_normal_row = Font(name="맑은 고딕", size=9, color="111111")
+    font_normal_status = Font(name="맑은 고딕", size=9, bold=True, color="1E8449")
 
-    # 중대 오류(수강료·회차 불일치) 전용 강력 강조 서식
-    fill_critical_error = PatternFill(start_color="FADBD8", end_color="FADBD8", fill_type="solid")
-    font_critical_error = Font(name="맑은 고딕", size=9, bold=True, color="922B21")
+    # 2. 🟡 문구오류 (🟡 문구오류 / 확인필요): 행 배경색 #FEF9E7, 상태 셀 배경 #F9E79F, 글자색 #9A7D0A 볼드
+    fill_warn_row = PatternFill(start_color="FEF9E7", end_color="FEF9E7", fill_type="solid")
+    font_warn_row = Font(name="맑은 고딕", size=9, color="9A7D0A")
+    fill_warn_cell = PatternFill(start_color="F9E79F", end_color="F9E79F", fill_type="solid")
+    font_warn_cell = Font(name="맑은 고딕", size=9, bold=True, color="9A7D0A")
+
+    # 3. 🔴 중대한 오류 (🔴 오류 / 🚨): 행 배경색 #FADBD8, 상태/중대오류 셀 배경 #F1948A, 글자색 #78281F 볼드
+    fill_error_row = PatternFill(start_color="FADBD8", end_color="FADBD8", fill_type="solid")
+    font_error_row = Font(name="맑은 고딕", size=9, bold=False, color="78281F")
+    fill_error_cell = PatternFill(start_color="F1948A", end_color="F1948A", fill_type="solid")
+    font_error_cell = Font(name="맑은 고딕", size=9, bold=True, color="78281F")
+
+    # 중대 오류 전용 강조 테두리
+    fill_critical_error = PatternFill(start_color="F1948A", end_color="F1948A", fill_type="solid")
+    font_critical_error = Font(name="맑은 고딕", size=9, bold=True, color="78281F")
     border_critical_cell = Border(
         left=Side(border_style="medium", color="C0392B"),
         right=Side(border_style="medium", color="C0392B"),
@@ -1688,10 +1887,8 @@ def export_crosscheck_to_excel(
         bottom=Side(border_style="medium", color="C0392B"),
     )
 
-    fill_normal_row = PatternFill(start_color="EAFAF1", end_color="EAFAF1", fill_type="solid")
-    font_normal_row = Font(name="맑은 고딕", size=9, color="1E5631")
-
-    fill_missing_row = PatternFill(start_color="F4F6F7", end_color="F4F6F7", fill_type="solid")
+    # 4. ⚪ PDF 미수록: 행 배경색 #F2F4F4, 글자색 #5D6D7E
+    fill_missing_row = PatternFill(start_color="F2F4F4", end_color="F2F4F4", fill_type="solid")
     font_missing_row = Font(name="맑은 고딕", size=9, color="5D6D7E")
 
     # 증감 전용 하이라이트 서식
@@ -1765,28 +1962,41 @@ def export_crosscheck_to_excel(
             ws.append(row_vals)
             ws.row_dimensions[row_idx].height = 22
 
-            status_val = str(r_data.get(status_col_name, "")) if status_col_name in cols else ""
+            status_val = str(r_data.get(status_col_name, "")).strip() if status_col_name in cols else ""
             err_cols_for_row: Set[str] = set()
             if highlight_error_cells and "_오류컬럼리스트" in df.columns:
                 raw_ec = df.loc[orig_idx, "_오류컬럼리스트"]
                 if isinstance(raw_ec, (list, set, tuple)):
                     err_cols_for_row = set(raw_ec)
 
-            crit_val = str(r_data.get("중대오류", "-"))
+            crit_val = str(r_data.get("중대오류", "-")).strip()
             is_crit_row = crit_val.startswith("🚨")
-            is_err_row = status_val.startswith(("🔴", "🟡")) or ("불일치" in status_val) or ("오타" in status_val) or ("모순" in status_val) or is_crit_row
-            is_ok_row = status_val.startswith("✅") or ("정상" in status_val)
-            is_missing_row = status_val.startswith("⚪") or ("미수록" in status_val)
+
+            # 4단계 엄격 상태 구분
+            # 1: 🟢 이상없음 / 2: 🟡 문구오류 / 3: 🔴 중대한 오류 / 4: ⚪ PDF 미수록
+            if status_val.startswith("⚪") or "미수록" in status_val or "판매중지" in status_val:
+                row_level = 4
+            elif status_val.startswith("✅") or "완벽 일치" in status_val or "정상" in status_val:
+                row_level = 1
+            elif status_val.startswith("🟡") or "문구오류" in status_val or "확인필요" in status_val or "차이" in status_val:
+                row_level = 3 if (is_crit_row or status_val.startswith("🔴")) else 2
+            elif is_crit_row or status_val.startswith("🔴") or "오류" in status_val or "불일치" in status_val or "오타" in status_val or "모순" in status_val:
+                row_level = 3
+            else:
+                row_level = 0
 
             row_fill = None
             row_font = base_font
-            if is_err_row:
-                row_fill = fill_error_row
-                row_font = font_error_row
-            elif is_ok_row:
+            if row_level == 1:
                 row_fill = fill_normal_row
                 row_font = font_normal_row
-            elif is_missing_row:
+            elif row_level == 2:
+                row_fill = fill_warn_row
+                row_font = font_warn_row
+            elif row_level == 3:
+                row_fill = fill_error_row
+                row_font = font_error_row
+            elif row_level == 4:
                 row_fill = fill_missing_row
                 row_font = font_missing_row
 
@@ -1797,23 +2007,36 @@ def export_crosscheck_to_excel(
                     c.fill = row_fill
                 c.font = row_font
 
-                # 🚨 수강료/회차 불일치 중대 오류 셀 집중 강조
-                if is_crit_row and (
-                    col_name == "중대오류"
-                    or (col_name in ("RMS 수강료", "PDF 수강료") and ("수강료" in crit_val or any("수강료" in ec for ec in err_cols_for_row)))
-                    or (col_name in ("RMS 개강~종강(회차)", "PDF 개요 개강~종강(회차)", "PDF 1월진도표(첫날~끝날/회차)") and ("회차" in crit_val or any("회차" in ec for ec in err_cols_for_row)))
-                ):
-                    c.fill = fill_critical_error
-                    c.font = font_critical_error
-                    c.border = border_critical_cell
-                elif is_err_row and (
-                    col_name in err_cols_for_row
-                    or col_name in ("검수상태", "오류 상세 내역", "자동 생성된 수정 요청 사항 요약")
-                    or (col_name == "진도표 요일 정합성" and ("🔴" in str(c.value) or "🟡" in str(c.value)))
-                ):
-                    c.font = font_error_cell
-                    if col_name in err_cols_for_row:
+                if row_level == 1:
+                    if col_name in (status_col_name, "검수상태", "최종검수상태", "강좌명 일치여부"):
+                        c.font = font_normal_status
+                elif row_level == 2:
+                    if col_name in (status_col_name, "검수상태", "최종검수상태", "강좌명 일치여부", "강좌명"):
+                        c.fill = fill_warn_cell
+                        c.font = font_warn_cell
+                    elif col_name in ("RMS 강좌명", "PDF 강좌명", "오류 상세 내역", "오류상세내역"):
+                        c.font = font_warn_cell
+                elif row_level == 3:
+                    # 🚨 중대 오류 및 🔴 오류 셀 강조
+                    if is_crit_row and (
+                        col_name == "중대오류"
+                        or (col_name in ("RMS 수강료", "PDF 수강료") and ("수강료" in crit_val or any("수강료" in ec for ec in err_cols_for_row)))
+                        or (col_name in ("RMS 개강~종강(회차)", "PDF 개요 개강~종강(회차)", "PDF 1월진도표(첫날~끝날/회차)") and ("회차" in crit_val or any("회차" in ec for ec in err_cols_for_row)))
+                    ):
+                        c.fill = fill_critical_error
+                        c.font = font_critical_error
+                        c.border = border_critical_cell
+                    elif (
+                        col_name in err_cols_for_row
+                        or col_name in (status_col_name, "검수상태", "최종검수상태", "중대오류")
+                        or (col_name == "진도표 요일 정합성" and ("🔴" in str(c.value) or "🟡" in str(c.value)))
+                    ):
                         c.fill = fill_error_cell
+                        c.font = font_error_cell
+                    elif col_name in ("오류 상세 내역", "오류상세내역", "자동 생성된 수정 요청 사항 요약", "자동생성_수정요청요약"):
+                        c.font = font_error_cell
+                elif row_level == 4:
+                    c.font = font_missing_row
 
                 if any(k in col_name for k in ("강좌명", "내역", "요약", "리스트", "비교", "사유")):
                     c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=False)
@@ -1848,249 +2071,14 @@ def export_crosscheck_to_excel(
     )
 
     # =========================================================================
-    # Sheet 1: 매월20일_강사별비교
+    # Sheet 2: 전체검수결과_유효강좌 (검수 우선순위 셀 순서)
     # =========================================================================
-    ws_s1 = wb.create_sheet(title="매월20일_강사별비교")
-
-    avail_snaps = get_available_snapshots()
-    norm_target = normalize_snapshot_key(target_ym)
-
-    # 기준 스냅샷 A, B 자동 결정
-    snap_b = snapshot_b_key or (norm_target if norm_target in avail_snaps else (avail_snaps[-1] if avail_snaps else norm_target))
-    snap_a = snapshot_a_key
-    if not snap_a:
-        if snap_b in avail_snaps:
-            b_idx = avail_snaps.index(snap_b)
-            snap_a = avail_snaps[b_idx - 1] if b_idx > 0 else snap_b
-        elif len(avail_snaps) >= 2:
-            snap_a = avail_snaps[-2]
-        else:
-            snap_a = snap_b
-
-    comp_res = compare_two_snapshots(snap_a, snap_b)
-    kpi = comp_res.get("kpi", {})
-    comp_df = comp_res.get("comparison_df", pd.DataFrame())
-    short_a = comp_res.get("short_a", "전월")
-    short_b = comp_res.get("short_b", "당월")
-
-    # 1행 비교 요약 배너
-    crs_diff = kpi.get("courses_diff", 0)
-    crs_sign = "+" if crs_diff > 0 else ""
-    paid_diff = kpi.get("paid_diff", 0)
-    paid_sign = "+" if paid_diff > 0 else ""
-    paid_pct = kpi.get("paid_pct", 0.0)
-    paid_pct_sign = "+" if paid_pct > 0 else ""
-    stu_diff = kpi.get("students_diff", 0)
-    stu_sign = "+" if stu_diff > 0 else ""
-    rate_diff = kpi.get("rate_diff", 0.0)
-    rate_sign = "+" if rate_diff > 0 else ""
-
-    banner_str = (
-        f"[비교 기준: A({kpi.get('label_a', snap_a)}) vs B({kpi.get('label_b', snap_b)}) | "
-        f"유효 강좌수: {kpi.get('courses_a', 0)}건 ➔ {kpi.get('courses_b', 0)}건 ({crs_sign}{crs_diff}건) | "
-        f"결제완료 증감: {paid_sign}{paid_diff:,}명 ({paid_pct_sign}{paid_pct}%) | "
-        f"총수강생 증감: {stu_sign}{stu_diff:,}명 | "
-        f"평균 결제율 변화: {rate_sign}{rate_diff}%p]"
-    )
-    ws_s1.append([banner_str])
-    ws_s1.row_dimensions[1].height = 26
-    c_b1 = ws_s1.cell(row=1, column=1)
-    c_b1.font = banner_font
-
-    ws_s1.append([])  # 2행: 빈 행
-    ws_s1.row_dimensions[2].height = 8
-
-    sheet1_cols = [
-        "순위",
-        "과목(영역)",
-        "강사명",
-        f"[A] {short_a} 강좌수",
-        f"[B] {short_b} 강좌수",
-        "강좌수 증감",
-        f"[A] {short_a} 결제자수",
-        f"[B] {short_b} 결제자수",
-        "결제자 증감(명)",
-        "결제자 증감률(%)",
-        f"[A] {short_a} 총수강생",
-        f"[B] {short_b} 총수강생",
-        "총수강생 증감(명)",
-        "[A] 결제율(%)",
-        "[B] 결제율(%)",
-        "결제율 증감(%p)",
-        "변동 상태",
-    ]
-
-    if not comp_df.empty:
-        valid_cols = [c for c in sheet1_cols if c in comp_df.columns]
-        ws_s1.append(valid_cols)
-        h_row = 3
-        ws_s1.row_dimensions[h_row].height = 26
-        for c_idx in range(1, len(valid_cols) + 1):
-            cell = ws_s1.cell(row=h_row, column=c_idx)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            cell.border = cell_border
-
-        for r_offset, (_, r_data) in enumerate(comp_df.iterrows(), start=h_row + 1):
-            row_vals = [r_data.get(c, "") for c in valid_cols]
-            ws_s1.append(row_vals)
-            ws_s1.row_dimensions[r_offset].height = 21
-
-            p_diff_val = int(r_data.get("결제자_증감_정수", 0))
-            status_val = str(r_data.get("변동 상태", ""))
-
-            for c_idx, c_name in enumerate(valid_cols, start=1):
-                c_cell = ws_s1.cell(row=r_offset, column=c_idx)
-                c_cell.border = cell_border
-                c_cell.font = base_font
-                c_cell.alignment = Alignment(horizontal="center", vertical="center")
-
-                # 결제자 증감 서식 (양수 연한 초록, 음수 연한 빨강)
-                if c_name in ("결제자 증감(명)", "결제자 증감률(%)"):
-                    if p_diff_val > 0:
-                        c_cell.fill = fill_inc_cell
-                        c_cell.font = font_inc_cell
-                    elif p_diff_val < 0:
-                        c_cell.fill = fill_dec_cell
-                        c_cell.font = font_dec_cell
-                elif c_name == "변동 상태":
-                    if "신규개설" in status_val:
-                        c_cell.fill = fill_badge_new
-                        c_cell.font = font_badge_new
-                    elif "미개설" in status_val or "종강" in status_val:
-                        c_cell.fill = fill_badge_end
-                        c_cell.font = font_badge_end
-                    elif "증가" in status_val:
-                        c_cell.fill = fill_inc_cell
-                        c_cell.font = font_inc_cell
-                    elif "감소" in status_val:
-                        c_cell.fill = fill_dec_cell
-                        c_cell.font = font_dec_cell
-
-        ws_s1.freeze_panes = "A4"
-        ws_s1.auto_filter.ref = f"A3:{get_column_letter(len(valid_cols))}{len(comp_df) + 3}"
-        for col_idx, col_name in enumerate(valid_cols, start=1):
-            col_letter = get_column_letter(col_idx)
-            ws_s1.column_dimensions[col_letter].width = max(len(str(col_name)) * 2 + 3, 11)
-    else:
-        ws_s1.append(["비교할 스냅샷 데이터가 아직 등록되지 않았습니다."])
-
-    # =========================================================================
-    # Sheet 2: 매월20일_연간누적추이
-    # =========================================================================
-    ws_s2 = wb.create_sheet(title="매월20일_연간누적추이")
-    pivot_df = build_snapshot_pivot_table("결제완료 인원")
-    ws_s2.append(["[매월 20일 기준 강사별 결제완료 인원 연간 누적 추이 및 월평균 통계]"])
-    ws_s2.cell(row=1, column=1).font = banner_font
-    ws_s2.row_dimensions[1].height = 24
-    ws_s2.append([])
-
-    if not pivot_df.empty:
-        p_cols = list(pivot_df.columns)
-        ws_s2.append(p_cols)
-        h_row = 3
-        ws_s2.row_dimensions[h_row].height = 26
-        for c_idx in range(1, len(p_cols) + 1):
-            cell = ws_s2.cell(row=h_row, column=c_idx)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            cell.border = cell_border
-
-        for r_offset, (_, r_data) in enumerate(pivot_df.iterrows(), start=h_row + 1):
-            row_vals = [r_data.get(c, "") for c in p_cols]
-            ws_s2.append(row_vals)
-            ws_s2.row_dimensions[r_offset].height = 21
-
-            for c_idx, c_name in enumerate(p_cols, start=1):
-                c_cell = ws_s2.cell(row=r_offset, column=c_idx)
-                c_cell.border = cell_border
-                c_cell.font = base_font
-                c_cell.alignment = Alignment(horizontal="center", vertical="center")
-
-                if c_name == "최근월(20일) 증감":
-                    val_str = str(c_cell.value)
-                    if "+" in val_str:
-                        c_cell.font = font_inc_cell
-                    elif "-" in val_str and val_str != "-":
-                        c_cell.font = font_dec_cell
-
-        ws_s2.freeze_panes = "A4"
-        ws_s2.auto_filter.ref = f"A3:{get_column_letter(len(p_cols))}{len(pivot_df) + 3}"
-        for col_idx, col_name in enumerate(p_cols, start=1):
-            col_letter = get_column_letter(col_idx)
-            ws_s2.column_dimensions[col_letter].width = max(len(str(col_name)) * 2 + 3, 11)
-    else:
-        ws_s2.append(["누적 시계열 데이터가 아직 등록되지 않았습니다."])
-
-    # =========================================================================
-    # Sheet 3: 당월20일_강사별상세
-    # =========================================================================
-    ws_s3 = wb.create_sheet(title="당월20일_강사별상세")
-    rms_sum = crosscheck_result.get("rms_summary", {}) or {}
-    banner_detail = rms_sum.get(
-        "headline_banner",
-        f"총 강좌수 : {rms_sum.get('total_courses', 0)}건 | 총 수강생 : {rms_sum.get('total_students', 0)}명 (결제완료 : {rms_sum.get('paid_students', 0)}명)"
-    )
-    ws_s3.append([banner_detail])
-    ws_s3.cell(row=1, column=1).font = banner_font
-    ws_s3.row_dimensions[1].height = 24
-    ws_s3.append([])
-
-    inst_summary_df = crosscheck_result.get("instructor_summary_df", pd.DataFrame())
-    sheet3_cols = [
-        "순위",
-        "과목(영역)",
-        "강사명",
-        "개설 강좌수",
-        "총 수강생수(가등록포함)",
-        "결제완료 인원",
-        "완납&분납 인원",
-        "가등록(미결제) 인원",
-        "결제율(%)",
-        "강좌당 평균 수강생",
-    ]
-    if not inst_summary_df.empty:
-        cols = [c for c in sheet3_cols if c in inst_summary_df.columns]
-        ws_s3.append(cols)
-        h_row = 3
-        ws_s3.row_dimensions[h_row].height = 26
-        for c_idx in range(1, len(cols) + 1):
-            cell = ws_s3.cell(row=h_row, column=c_idx)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = Alignment(horizontal="center", vertical="center")
-            cell.border = cell_border
-
-        for r_offset, (_, r_data) in enumerate(inst_summary_df.iterrows(), start=h_row + 1):
-            row_vals = [r_data[c] for c in cols]
-            ws_s3.append(row_vals)
-            ws_s3.row_dimensions[r_offset].height = 20
-            for c_idx in range(1, len(cols) + 1):
-                c_cell = ws_s3.cell(row=r_offset, column=c_idx)
-                c_cell.border = cell_border
-                c_cell.font = base_font
-                c_cell.alignment = Alignment(horizontal="center", vertical="center")
-
-        ws_s3.auto_filter.ref = f"A3:{get_column_letter(len(cols))}{len(inst_summary_df) + 3}"
-        for col_idx, col_name in enumerate(cols, start=1):
-            col_letter = get_column_letter(col_idx)
-            ws_s3.column_dimensions[col_letter].width = max(len(str(col_name)) * 2 + 4, 12)
-    else:
-        ws_s3.append(["강사별 상세 데이터가 없습니다."])
-
-    # =========================================================================
-    # Sheet 4: 전체검수결과_유효강좌
-    # =========================================================================
-    ws_s4 = wb.create_sheet(title="전체검수결과_유효강좌")
+    ws_s2 = wb.create_sheet(title="전체검수결과_유효강좌")
     sheet4_cols = [
         "검수상태",
         "중대오류",
         "No",
-        "강의상태",
         "수강기호",
-        "강좌코드",
         "과목",
         "학년",
         "강사명",
@@ -2098,29 +2086,32 @@ def export_crosscheck_to_excel(
         "RMS 강좌명",
         "PDF 강좌명",
         "PDF 페이지",
-        "RMS 수강료",
-        "PDF 수강료",
         "RMS 개강~종강(회차)",
         "PDF 개요 개강~종강(회차)",
         "PDF 1월진도표(첫날~끝날/회차)",
-        "총수강생(가등록포함)",
-        "결제완료인원",
-        "완납&분납인원",
-        "결제율(%)",
+        "RMS 수업시간",
+        "PDF 수업시간",
         "수업시간 비교",
+        "RMS 수강료",
+        "PDF 수강료",
+        "RMS 바자관",
+        "PDF 바자관",
         "바자관시수 비교",
         "오류 상세 내역",
         "자동 생성된 수정 요청 사항 요약",
         "AI추천강좌명",
+        "강의상태",
+        "강좌코드",
     ]
     _write_styled_sheet(
-        ws_s4,
+        ws_s2,
         crosscheck_result.get("comparison_df", pd.DataFrame()),
         columns_to_export=sheet4_cols,
         status_col_name="검수상태",
         highlight_error_cells=True,
         title_banner=f"📋 메가스터디 러셀 대치학원 유효강좌 정밀대조 검수표 (출력일시: {download_dt} | {APP_VERSION})",
     )
+
 
     # =========================================================================
     # Sheet 5: 데이터오류_및_판매중지확인
@@ -2161,6 +2152,10 @@ def export_crosscheck_to_excel(
                     "PDF 개요 개강~종강(회차)": "-",
                     "PDF 1월진도표(첫날~끝날/회차)": "-",
                     "수업시간 비교": f"PDF: {r.get('수업시간', '')}",
+                    "RMS 수업시간": "-",
+                    "PDF 수업시간": r.get("수업시간", "-"),
+                    "RMS 바자관": "-",
+                    "PDF 바자관": "-",
                     "바자관시수 비교": "-",
                     "오류 상세 내역": r.get("오류 상세 내역", "RMS에서 '판매중지' 상태로 등록된 강좌입니다."),
                     "자동 생성된 수정 요청 사항 요약": r.get("확인 및 조치사항", "사전 검수 시 필터 해제 / 폐강 시 PDF 삭제 필요"),
@@ -2172,9 +2167,7 @@ def export_crosscheck_to_excel(
         "검수상태",
         "중대오류",
         "No",
-        "강의상태",
         "수강기호",
-        "강좌코드",
         "과목",
         "학년",
         "강사명",
@@ -2182,15 +2175,21 @@ def export_crosscheck_to_excel(
         "RMS 강좌명",
         "PDF 강좌명",
         "PDF 페이지",
-        "RMS 수강료",
-        "PDF 수강료",
         "RMS 개강~종강(회차)",
         "PDF 개요 개강~종강(회차)",
         "PDF 1월진도표(첫날~끝날/회차)",
+        "RMS 수업시간",
+        "PDF 수업시간",
         "수업시간 비교",
+        "RMS 수강료",
+        "PDF 수강료",
+        "RMS 바자관",
+        "PDF 바자관",
         "바자관시수 비교",
         "오류 상세 내역",
         "자동 생성된 수정 요청 사항 요약",
+        "강의상태",
+        "강좌코드",
     ]
     _write_styled_sheet(
         ws_s5,
@@ -2377,6 +2376,8 @@ EXPORT_DISPLAY_COLUMNS = [
     "완납&분납인원",
     "결제율(%)",
     "수업시간 비교",
+    "RMS 바자관",
+    "PDF 바자관",
     "바자관시수 비교",
     "오류 상세 내역",
     "자동 생성된 수정 요청 사항 요약",

@@ -106,6 +106,9 @@ def _extract_page_texts_fast(raw_bytes: bytes) -> List[str]:
 
 from parsers.rms_parser import (
     WEEKDAY_NAMES,
+    calc_duration_label,
+    calc_duration_minutes,
+    format_schedule_with_duration,
     format_short_md_with_weekday,
     get_korean_weekday,
     normalize_baza_hours,
@@ -439,10 +442,71 @@ def clean_instructor_name(raw_inst: str) -> str:
     return s
 
 
+def _extract_baza_hours_from_pdf(page_text: str, header_block: str = "", pre_lines: Optional[List[str]] = None) -> str:
+    """
+    PDF 강의계획서 상단(또는 전체 텍스트)에서 바자관 인정기준/시수('3T', '6T' 등)를 다중 패턴으로 정밀 추출합니다.
+    1) '바자관 시수 6T', '바자관 인정기준 3T', '바자관 3T', '바자관: 6T' 등 명시적 키워드 매칭
+    2) 상단 헤더 블록(강의개요 이전 영역) 내 단독 배지/토큰 '3T', '6T', '[3T]', '(6T)', '고1 | 3T' 매칭
+    3) 페이지 내 단독 줄로 배치된 '3T', '6T' 배지(PDF 레이아웃상 스트림 상단/하단에 분리된 경우 포함) 매칭
+    """
+    if not page_text and not header_block:
+        return "-"
+
+    search_target = f"{header_block}\n{page_text}"
+
+    # 1단계: '바자관' 키워드 결합형 (예: 바자관 시수 6T, 바자관 인정기준 3T, 바자관 3T, 6T 바자관)
+    m_kw = re.search(
+        r"바자관\s*(?:인정\s*기준|인정\s*시수|시수|인정|기준)?\s*[:：\-]?\s*([1-9]\d?\s*T)\b",
+        search_target,
+        flags=re.IGNORECASE,
+    )
+    if m_kw:
+        return normalize_baza_hours(m_kw.group(1))
+
+    m_kw_rev = re.search(
+        r"\b([1-9]\d?\s*T)\s*바자관",
+        search_target,
+        flags=re.IGNORECASE,
+    )
+    if m_kw_rev:
+        return normalize_baza_hours(m_kw_rev.group(1))
+
+    # 2단계: 상단 헤더 라인(pre_lines 및 header_block)에서 단독 토큰('3T', '6T' 등) 탐색
+    # 강사명 뒤의 'T'(예: 박은주T)는 앞에 한글이 오므로 (?<![A-Za-z0-9가-힣]) 정규식으로 100% 배제됨
+    token_pattern = re.compile(r"(?<![A-Za-z0-9가-힣])([1-9]\d?\s*T)(?![A-Za-z0-9가-힣])", flags=re.IGNORECASE)
+
+    if pre_lines:
+        for ln in pre_lines:
+            m_tok = token_pattern.search(ln)
+            if m_tok:
+                return normalize_baza_hours(m_tok.group(1))
+
+    if header_block:
+        for ln in header_block.splitlines():
+            m_tok = token_pattern.search(ln.strip())
+            if m_tok:
+                return normalize_baza_hours(m_tok.group(1))
+
+    # 3단계: PDF 텍스트 추출 순서상 상단 우측 '3T'/'6T' 배지 상자가 페이지 독립 라인으로 빠진 경우
+    for ln in page_text.splitlines():
+        s_ln = ln.strip()
+        if not s_ln:
+            continue
+        m_badge = re.match(
+            r"^[\[\(\<\s]*(?:바자관\s*(?:인정\s*기준|시수|인정|기준)?\s*[:：]?\s*)?([1-9]\d?\s*T)[\]\)\>\s]*$",
+            s_ln,
+            flags=re.IGNORECASE,
+        )
+        if m_badge:
+            return normalize_baza_hours(m_badge.group(1))
+
+    return "-"
+
+
 def _parse_header_lines(page_text: str) -> Dict[str, str]:
     """
-    강좌 시작 페이지 상단('강의개요' 이전 영역)에서
-    - 과정구분, 대상학년, 바자관 시수 (예: '6T', '3T')
+    페이지 상단('강의개요' 이전 영역)에서
+    - 상단 태그줄: 과정구분, 대상학년, 바자관 시수/인정기준 (예: '6T', '3T')
     - 슬로건
     - PDF 강좌명
     - 과목, 강사명(및 강사명_원본)
@@ -462,10 +526,8 @@ def _parse_header_lines(page_text: str) -> Dict[str, str]:
     if not page_text:
         return info
 
-    # 바자관 시수 전체 텍스트 우선 탐색
-    m_baza_any = re.search(r"바자관\s*시수\s*(\d+\s*T)", page_text, flags=re.IGNORECASE)
-    if m_baza_any:
-        info["바자관시수"] = normalize_baza_hours(m_baza_any.group(1))
+    # 바자관 시수/인정기준 1차 탐색
+    info["바자관시수"] = _extract_baza_hours_from_pdf(page_text)
 
     # [리아 vs 박소현(셀리나) 동명이인 페이지 우선 판별]
     txt_ns = re.sub(r"\s+", "", page_text)
@@ -575,24 +637,52 @@ def _parse_header_lines(page_text: str) -> Dict[str, str]:
                 info["과목"] = isubj
                 break
 
+    # 헤더 블록 및 pre_lines 기반 바자관 시수(3T, 6T 등) 정밀 재확인
+    extracted_baza = _extract_baza_hours_from_pdf(page_text, header_block=header_block, pre_lines=pre_lines)
+    if extracted_baza != "-":
+        info["바자관시수"] = extracted_baza
+
     if not pre_lines:
         return info
 
-    first_line = pre_lines[0]
-    if any(k in first_line for k in ("바자관", "내신대비", "수능대비", "특강", "정규", "고1", "고2", "고3", "N수")):
+    # 단독 바자관 배지 줄(예: '3T', '6T', '[3T]', '바자관 3T')이 독립 줄로 분리된 경우 슬로건/강좌명 밀림 방지를 위해 제거
+    cleaned_pre_lines: List[str] = []
+    for idx_pl, pl in enumerate(pre_lines):
+        if re.match(
+            r"^[\[\(\<\s]*(?:바자관\s*(?:인정\s*기준|시수|인정|기준)?\s*[:：]?\s*)?([1-9]\d?\s*T)[\]\)\>\s]*$",
+            pl.strip(),
+            flags=re.IGNORECASE,
+        ):
+            if not info["상단태그줄"] and idx_pl == 0:
+                info["상단태그줄"] = pl.strip()
+            continue
+        cleaned_pre_lines.append(pl)
+
+    if not cleaned_pre_lines:
+        return info
+
+    first_line = cleaned_pre_lines[0]
+    has_header_baza_token = bool(
+        re.search(r"(?<![A-Za-z0-9가-힣])([1-9]\d?\s*T)(?![A-Za-z0-9가-힣])", first_line, flags=re.IGNORECASE)
+    )
+    if any(k in first_line for k in ("바자관", "내신대비", "수능대비", "특강", "정규", "단과", "고1", "고2", "고3", "N수")) or has_header_baza_token:
         info["상단태그줄"] = first_line
         m_grade = re.search(r"(고1|고2|고3|N수|중3)", first_line)
         if m_grade:
             info["대상학년"] = m_grade.group(1)
-        m_baza = re.search(r"바자관\s*시수\s*(\d+\s*T)", first_line, flags=re.IGNORECASE)
+        m_baza = re.search(
+            r"(?:바자관\s*(?:인정\s*기준|시수|인정|기준)?\s*[:：]?\s*)?(?<![A-Za-z0-9가-힣])([1-9]\d?\s*T)(?![A-Za-z0-9가-힣])",
+            first_line,
+            flags=re.IGNORECASE,
+        )
         if m_baza:
             info["바자관시수"] = normalize_baza_hours(m_baza.group(1))
         m_cat = re.match(r"^((?:내신대비|수능대비)?\s*(?:특강|정규|단과))", first_line)
         if m_cat:
             info["과정구분"] = re.sub(r"\s+", " ", m_cat.group(1)).strip()
-        rem_lines = pre_lines[1:]
+        rem_lines = cleaned_pre_lines[1:]
     else:
-        rem_lines = pre_lines
+        rem_lines = cleaned_pre_lines
 
     if len(rem_lines) == 1:
         info["강좌명"] = rem_lines[0]
@@ -719,10 +809,28 @@ def _parse_overview_section(page_text: str, target_ym: str = "2027-01") -> Dict[
         res["개강일_표기요일"] = res["수강시작일_표기요일"] or res["개강일_실제요일"]
         res["개강일_원본"] = format_short_md_with_weekday(res["수강시작일"])
 
-    # 3. 수업 시간
-    m_sched = re.search(r"수업\s*시간\s*([^\n\r]+)", ov_text)
-    if m_sched:
-        res["수업시간_원본"] = m_sched.group(1).strip()
+    # 3. 수업 시간 추출 강화 (콜론/개행/다양한 구분기호 및 폴백 대응)
+    m_sched = re.search(r"수업\s*시간\s*[:：]?\s*([^\n\r]+)", ov_text)
+    if m_sched and m_sched.group(1).strip():
+        cand_sched = m_sched.group(1).strip()
+        # 라벨만 있고 시간이 바로 다음 줄에 개행된 경우
+        if not re.search(r"\d{1,2}:\d{2}", cand_sched):
+            m_next = re.search(r"수업\s*시간\s*[:：]?\s*[\n\r]+\s*([^\n\r]+)", ov_text)
+            if m_next and re.search(r"\d{1,2}:\d{2}", m_next.group(1)):
+                cand_sched = m_next.group(1).strip()
+        res["수업시간_원본"] = cand_sched
+    else:
+        # 개요 본문 내 직접 시간대 패턴 검색 (예: '월·수 09:00~12:00', '13:30~17:00')
+        m_direct = re.search(
+            r"([월화수목금토일](?:\s*[,/·∙]\s*[월화수목금토일])*\s*\d{1,2}:\d{2}\s*[~\-~]\s*\d{1,2}:\d{2})",
+            ov_text,
+        )
+        if m_direct:
+            res["수업시간_원본"] = m_direct.group(1).strip()
+        else:
+            m_page_sched = re.search(r"수업\s*시간\s*[:：]?\s*([^\n\r]+)", page_text)
+            if m_page_sched and re.search(r"\d{1,2}:\d{2}", m_page_sched.group(1)):
+                res["수업시간_원본"] = m_page_sched.group(1).strip()
 
     # 4. 휴강일 및 보강 방법
     m_hol = re.search(
@@ -1158,6 +1266,10 @@ def parse_syllabus_pdf(
                         "요일전체시간키_리스트": parsed_sched["day_full_keys"],
                         "표준수업시간": parsed_sched["formatted_schedule"],
                         "간결수업시간": parsed_sched["compact_schedule"],
+                        "pdf_class_time": parsed_sched.get("compact_schedule_with_duration") or format_schedule_with_duration(parsed_sched["compact_schedule"]),
+                        "수업시간_진행시간포함": parsed_sched.get("compact_schedule_with_duration") or format_schedule_with_duration(parsed_sched["compact_schedule"]),
+                        "수업시간_진행시간": parsed_sched.get("duration_label") or calc_duration_label(parsed_sched["compact_schedule"]),
+                        "수업시간_진행분": parsed_sched.get("duration_minutes", 0),
                         "수강료": ov["수강료"],
                         "fee": ov["수강료"],
                         "회차당수강료": ov["회차당수강료"],

@@ -20,6 +20,9 @@ __pycache__/
 *.py[cod]
 *.so
 .streamlit/secrets.toml
+.env
+academy_ops_hub/.env
+academy_ops_hub/credentials.json
 service_account.json
 gcp_credentials.json
 google_credentials.json

@@ -33,9 +33,21 @@ WEEKDAY_ORDER = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "�
 WEEKDAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"]
 
 
+def _ensure_scalar(val: Any) -> Any:
+    """DataFrame/Series 등 비스칼라 객체가 잘못 전달되어도 안전하게 첫 스칼라 값을 추출합니다."""
+    if isinstance(val, pd.DataFrame):
+        return val.iloc[0, 0] if not val.empty and val.shape[1] > 0 else None
+    if isinstance(val, pd.Series):
+        return val.iloc[0] if not val.empty else None
+    if isinstance(val, (list, tuple, set)):
+        return next(iter(val)) if val else None
+    return val
+
+
 def get_korean_weekday(ymd_str: Any) -> str:
     """'YYYY-MM-DD' 형식의 날짜 문자열에서 실제 달력 요일('월'~'일')을 반환합니다."""
-    if not ymd_str or pd.isna(ymd_str):
+    ymd_str = _ensure_scalar(ymd_str)
+    if ymd_str is None or pd.isna(ymd_str):
         return ""
     s = str(ymd_str).strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", s)
@@ -50,7 +62,8 @@ def get_korean_weekday(ymd_str: Any) -> str:
 
 def format_short_md_with_weekday(ymd_str: Any) -> str:
     """'2027-01-04' -> '1/4(월)' 형태로 변환합니다."""
-    if not ymd_str or pd.isna(ymd_str):
+    ymd_str = _ensure_scalar(ymd_str)
+    if ymd_str is None or pd.isna(ymd_str):
         return "-"
     s = str(ymd_str).strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", s)
@@ -70,7 +83,8 @@ def standardize_date(date_val: Any) -> str:
     YY-MM-DD, YYYY.MM.DD, YYYY/MM/DD 등의 날짜 문자열을 YYYY-MM-DD 포맷으로 표준화합니다.
     예: '27-01-04' -> '2027-01-04', '26-12-23' -> '2026-12-23'
     """
-    if pd.isna(date_val) or date_val is None:
+    date_val = _ensure_scalar(date_val)
+    if date_val is None or pd.isna(date_val):
         return ""
     if isinstance(date_val, datetime):
         return date_val.strftime("%Y-%m-%d")
@@ -116,7 +130,8 @@ def strip_course_brackets(course_name: Any) -> Tuple[str, str]:
     강좌명에서 대괄호 태그(예: [고2 특강][실력반]) 또는 꺾쇠 태그(<윈터>, <Big Bang>)를 분리하여
     (순수강좌명, 추출된태그문자열) 튜플을 반환합니다.
     """
-    if pd.isna(course_name) or course_name is None:
+    course_name = _ensure_scalar(course_name)
+    if course_name is None or pd.isna(course_name):
         return "", ""
     raw = html.unescape(str(course_name)).strip()
     tags = re.findall(r"\[.*?\]", raw)
@@ -127,7 +142,7 @@ def strip_course_brackets(course_name: Any) -> Tuple[str, str]:
 
 def normalize_time_token(t_str: str) -> str:
     """'9:00' -> '09:00' 형태로 시간 포맷을 HH:MM 5자리로 정규화합니다."""
-    t_str = t_str.strip()
+    t_str = str(_ensure_scalar(t_str) or "").strip()
     m = re.match(r"^(\d{1,2}):(\d{2})$", t_str)
     if m:
         return f"{int(m.group(1)):02d}:{m.group(2)}"
@@ -135,15 +150,103 @@ def normalize_time_token(t_str: str) -> str:
 
 
 def normalize_baza_hours(val: Any) -> str:
-    """바자관 시수/인정기준 문자열(예: '6T', '3T', '-')을 표준화합니다."""
-    if pd.isna(val) or val is None:
+    """바자관 시수/인정기준 문자열(예: '6T', '3T', '3', '6', '-')을 표준화('3T', '6T', '-')합니다."""
+    val = _ensure_scalar(val)
+    if val is None or pd.isna(val):
         return "-"
     s = str(val).strip()
-    if not s or s.lower() == "nan" or s == "-":
+    s_compact = re.sub(r"\s+", "", s)
+    if (
+        not s
+        or s.lower() in ("nan", "none", "null")
+        or s_compact in ("-", "미인정", "없음", "해당없음", "미적용", "X", "x", "0", "0T", "0t")
+    ):
         return "-"
-    m = re.search(r"(\d+)\s*T", s, flags=re.IGNORECASE)
+    m = re.search(r"(\d+)\s*(?:T|시간)", s, flags=re.IGNORECASE)
     if m:
-        return f"{int(m.group(1))}T"
+        num = int(m.group(1))
+        return f"{num}T" if num > 0 else "-"
+    m_num = re.match(r"^(\d+)(?:\.0+)?$", s)
+    if m_num:
+        num = int(m_num.group(1))
+        return f"{num}T" if num > 0 else "-"
+    return s
+
+
+def calc_duration_minutes(time_str: str) -> Tuple[int, int]:
+    """
+    수업시간 문자열에서 회당 수업 진행 시간(분)과 고유 요일 수를 추출합니다.
+    - 예: '월·수 09:00~12:00' -> (180, 2)
+    - 예: '토 13:30~17:00' -> (210, 1)
+    - 예: '목 18:00~22:00' -> (240, 1)
+    """
+    if not time_str or str(time_str).strip() in ("-", "nan", "None", ""):
+        return 0, 0
+
+    s = str(time_str).strip()
+    days = re.findall(r"[월화수목금토일]", s)
+    day_count = len(set(days)) if days else 1
+
+    time_ranges = re.findall(r"(\d{1,2}):(\d{2})\s*[~\-~]\s*(\d{1,2}):(\d{2})", s)
+    if not time_ranges:
+        return 0, day_count
+
+    durations = []
+    for h1, m1, h2, m2 in time_ranges:
+        start_min = int(h1) * 60 + int(m1)
+        end_min = int(h2) * 60 + int(m2)
+        dur = end_min - start_min
+        if dur > 0:
+            durations.append(dur)
+
+    avg_dur = durations[0] if durations else 0
+    return avg_dur, day_count
+
+
+def calc_duration_label(time_str: str) -> str:
+    """
+    수업시간 문자열로부터 실제 진행 시간 라벨을 자동 생성합니다.
+    - 180분 -> '3시간' (주2회 이상 수업 시 '회당 3시간')
+    - 210분 -> '3시간 30분' (주2회 이상 수업 시 '회당 3시간 30분')
+    - 240분 -> '4시간'
+    - 150분 -> '2시간 30분'
+    - 120분 -> '2시간'
+    """
+    mins, day_count = calc_duration_minutes(time_str)
+    if mins <= 0:
+        return ""
+
+    h = mins // 60
+    m = mins % 60
+    if m == 0:
+        base = f"{h}시간"
+    else:
+        base = f"{h}시간 {m}분"
+
+    if day_count >= 2:
+        return f"회당 {base}"
+    return base
+
+
+def format_schedule_with_duration(time_str: str) -> str:
+    """
+    수업시간 문자열에 진행 시간 라벨을 병기하여 반환합니다.
+    - '월·수 09:00~12:00' -> '월·수 09:00~12:00 (회당 3시간)'
+    - '토 13:30~17:00' -> '토 13:30~17:00 (3시간 30분)'
+    - '일 18:30~22:00' -> '일 18:30~22:00 (3시간 30분)'
+    - '목 18:00~22:00' -> '목 18:00~22:00 (4시간)'
+    이미 (N시간) 라벨이 포함된 경우 중복 추가를 방지합니다.
+    """
+    if not time_str or str(time_str).strip() in ("-", "nan", "None", ""):
+        return "-"
+
+    s = str(time_str).strip()
+    if re.search(r"\(\s*(?:회당\s*)?\d+시간(?:\s*\d+분)?\s*\)", s):
+        return s
+
+    label = calc_duration_label(s)
+    if label:
+        return f"{s} ({label})"
     return s
 
 
@@ -154,8 +257,10 @@ def parse_schedule_text(schedule_val: Any, day_val: Any = None) -> Dict[str, Any
     - RMS: '월 09:00~12:00 수 09:00~12:00' 또는 '화 18:00~21:00 토 13:00~16:00'
     - PDF: '월·수 09:00~12:00' 또는 '화 18:00~21:00,토 13:00~16:00'
     """
-    raw_sched = "" if pd.isna(schedule_val) or schedule_val is None else str(schedule_val).strip()
-    raw_day = "" if pd.isna(day_val) or day_val is None else str(day_val).strip()
+    schedule_val = _ensure_scalar(schedule_val)
+    day_val = _ensure_scalar(day_val)
+    raw_sched = "" if (schedule_val is None or pd.isna(schedule_val)) else str(schedule_val).strip()
+    raw_day = "" if (day_val is None or pd.isna(day_val)) else str(day_val).strip()
 
     cleaned_sched = re.sub(r"[\r\n]+", " ", raw_sched)
     cleaned_sched = re.sub(r"\s+", " ", cleaned_sched).strip()
@@ -250,6 +355,9 @@ def parse_schedule_text(schedule_val: Any, day_val: Any = None) -> Dict[str, Any
         "day_full_keys": day_full_pairs,
         "formatted_schedule": " / ".join(formatted_slots) if formatted_slots else cleaned_sched,
         "compact_schedule": compact_schedule,
+        "compact_schedule_with_duration": format_schedule_with_duration(compact_schedule),
+        "duration_minutes": calc_duration_minutes(compact_schedule)[0],
+        "duration_label": calc_duration_label(compact_schedule),
     }
 
 
@@ -273,7 +381,8 @@ def standardize_rms_column_name(col_name: Any) -> str:
     RMS 엑셀 컬럼명의 공백, 개행 및 변형 표기를 표준 단일 컬럼명으로 정규화합니다.
     특히 '수강기호', '수강 기호', '강좌기호', '기호', '수강코드' 등을 '수강기호'로 일괄 통일합니다.
     """
-    if pd.isna(col_name) or col_name is None:
+    col_name = _ensure_scalar(col_name)
+    if col_name is None or pd.isna(col_name):
         return ""
     s = re.sub(r"\s+", " ", str(col_name)).strip()
     s_compact = re.sub(r"[\s_\-\.\/\\]+", "", s)
@@ -295,31 +404,118 @@ def standardize_rms_column_name(col_name: Any) -> str:
         return "수강료"
     if s_compact in ("1회차기준수강료", "1회차수강료", "회차당수강료"):
         return "1회차 기준 수강료"
+    if s_compact in ("바자관인정기준", "바자관시수", "바자관인정시수", "바자관기준", "바자관인정", "바자관"):
+        return "바자관 인정기준"
     return s
+
+
+CANONICAL_RMS_PRIORITY: Dict[str, Dict[str, int]] = {
+    "강좌코드": {"강좌코드": 0, "강의코드": 1},
+    "수강기호": {
+        "수강기호": 0,
+        "강좌기호": 1,
+        "과정기호": 2,
+        "수강반기호": 3,
+        "단과기호": 4,
+        "과목기호": 5,
+        "기호": 6,
+        "수강코드": 7,
+        "접수기호": 8,
+    },
+    "강좌명": {"강좌명": 0, "강의명": 1, "수업명": 2},
+    "강사": {"강사": 0, "강사명": 1, "선생님": 2},
+    "수업시간": {"수업시간": 0, "강의시간": 1},
+    "개강일": {"개강일": 0, "개강일자": 1, "첫수업일": 2},
+    "종강일": {"종강일": 0, "종강일자": 1, "끝수업일": 2},
+    "수강료": {"수강료": 0, "학원비": 1, "금액": 2},
+    "1회차 기준 수강료": {"1회차기준수강료": 0, "1회차수강료": 1, "회차당수강료": 2},
+    "바자관 인정기준": {
+        "바자관인정기준": 0,
+        "바자관인정시수": 1,
+        "바자관시수": 2,
+        "바자관기준": 3,
+        "바자관인정": 4,
+        "바자관": 5,
+    },
+}
+
+
+def _resolve_unique_rms_columns(raw_headers: List[Any]) -> List[str]:
+    """
+    원본 헤더 리스트를 표준 컬럼명으로 정규화하되,
+    복수 컬럼이 동일 표준명으로 매핑되어 DataFrame 중복 컬럼 오류(Series 반환)가
+    발생하지 않도록 우선순위 기반으로 대표 1개만 매핑하고 전체 컬럼명 유일성을 100% 보장합니다.
+    """
+    cleaned_raws: List[str] = []
+    compacts: List[str] = []
+    canons: List[str] = []
+
+    for idx, h in enumerate(raw_headers):
+        h_scalar = _ensure_scalar(h)
+        raw_s = "" if (h_scalar is None or pd.isna(h_scalar)) else re.sub(r"\s+", " ", str(h_scalar)).strip()
+        if not raw_s or raw_s.lower() == "nan":
+            raw_s = f"컬럼_{idx}"
+        cleaned_raws.append(raw_s)
+        compacts.append(re.sub(r"[\s_\-\.\/\\]+", "", raw_s))
+        canons.append(standardize_rms_column_name(h_scalar))
+
+    # 표준명별 대표 컬럼 인덱스 1개만 선정 (우선순위가 가장 낮은 숫자가 1순위)
+    canon_winner_idx: Dict[str, int] = {}
+    for idx, canon in enumerate(canons):
+        if canon in CANONICAL_RMS_PRIORITY:
+            prio_map = CANONICAL_RMS_PRIORITY[canon]
+            rank = prio_map.get(compacts[idx], 99)
+            if canon not in canon_winner_idx:
+                canon_winner_idx[canon] = idx
+            else:
+                prev_idx = canon_winner_idx[canon]
+                prev_rank = prio_map.get(compacts[prev_idx], 99)
+                if rank < prev_rank:
+                    canon_winner_idx[canon] = idx
+
+    resolved: List[str] = []
+    used: Dict[str, int] = {}
+    for idx, raw_s in enumerate(cleaned_raws):
+        canon = canons[idx]
+        if canon in CANONICAL_RMS_PRIORITY:
+            cand = canon if canon_winner_idx.get(canon) == idx else raw_s
+        else:
+            cand = canon or raw_s
+
+        if not cand:
+            cand = f"컬럼_{idx}"
+
+        if cand not in used:
+            used[cand] = 1
+            resolved.append(cand)
+        else:
+            used[cand] += 1
+            unique_cand = f"{cand}_{used[cand]}"
+            while unique_cand in used:
+                used[cand] += 1
+                unique_cand = f"{cand}_{used[cand]}"
+            used[unique_cand] = 1
+            resolved.append(unique_cand)
+
+    return resolved
 
 
 def _normalize_candidate_df(df: pd.DataFrame) -> Optional[pd.DataFrame]:
     """
     추출된 DataFrame의 컬럼 또는 상단 행에 필수 컬럼이 모두 포함되어 있는지 확인하고,
-    포함되어 있으면 컬럼명을 정규화하여 반환합니다.
+    포함되어 있으면 중복 없는 표준 컬럼명으로 정규화하여 반환합니다.
     """
     if df is None or df.empty:
         return None
 
-    cols_str = [standardize_rms_column_name(c) for c in df.columns]
+    raw_cols = [c[-1] if isinstance(c, tuple) else c for c in df.columns] if isinstance(df.columns, pd.MultiIndex) else list(df.columns)
+    cols_str = _resolve_unique_rms_columns(raw_cols)
     if all(req in cols_str for req in REQUIRED_RMS_COLUMNS):
         out = df.copy()
         out.columns = cols_str
         return out
 
-    if isinstance(df.columns, pd.MultiIndex):
-        last_level = [standardize_rms_column_name(c[-1]) for c in df.columns]
-        if all(req in last_level for req in REQUIRED_RMS_COLUMNS):
-            out = df.copy()
-            out.columns = last_level
-            return out
-
-    first_row = [standardize_rms_column_name(v) for v in df.iloc[0].values]
+    first_row = _resolve_unique_rms_columns(list(df.iloc[0].values))
     if all(req in first_row for req in REQUIRED_RMS_COLUMNS):
         out = df.iloc[1:].copy().reset_index(drop=True)
         out.columns = first_row
@@ -327,7 +523,7 @@ def _normalize_candidate_df(df: pd.DataFrame) -> Optional[pd.DataFrame]:
 
     max_scan = min(10, len(df))
     for idx in range(1, max_scan):
-        row_vals = [standardize_rms_column_name(v) for v in df.iloc[idx].values]
+        row_vals = _resolve_unique_rms_columns(list(df.iloc[idx].values))
         if all(req in row_vals for req in REQUIRED_RMS_COLUMNS):
             out = df.iloc[idx + 1 :].copy().reset_index(drop=True)
             out.columns = row_vals
@@ -454,13 +650,17 @@ def parse_rms_xls(file_source: Union[str, Path, bytes, io.BytesIO, Any]) -> pd.D
     # 세 번째 테이블(가장 안쪽 본 데이터 테이블) 선택
     target_df = matched_candidates[-1].copy()
 
-    # 컬럼 재표준화 (수강기호, 강좌코드 등 통일)
-    target_df.columns = [standardize_rms_column_name(c) for c in target_df.columns]
+    # 컬럼 재표준화 (중복 컬럼 방지 및 수강기호/강좌코드/바자관 등 통일)
+    target_df.columns = _resolve_unique_rms_columns(list(target_df.columns))
     if "수강기호" not in target_df.columns:
         for c in target_df.columns:
             if "기호" in str(c):
                 target_df.rename(columns={c: "수강기호"}, inplace=True)
                 break
+
+    # 중복 컬럼이 남아있는 경우를 최종 방어 (1차 안전장치)
+    if not target_df.columns.is_unique:
+        target_df = target_df.loc[:, ~target_df.columns.duplicated(keep="first")].copy()
 
     # 헤더 행이 데이터 중간에 중복 삽입된 경우나 빈 행 제거
     target_df = target_df[target_df["강좌코드"].notna()].copy()
@@ -493,11 +693,14 @@ def parse_rms_xls(file_source: Union[str, Path, bytes, io.BytesIO, Any]) -> pd.D
     ]
     for col in text_cols:
         if col in target_df.columns:
+            col_s = target_df[col]
+            if isinstance(col_s, pd.DataFrame):
+                col_s = col_s.iloc[:, 0]
             target_df[col] = (
-                target_df[col]
+                col_s
                 .fillna("")
                 .astype(str)
-                .apply(lambda x: re.sub(r"\s+", " ", html.unescape(x)).strip())
+                .apply(lambda x: re.sub(r"\s+", " ", html.unescape(str(x))).strip())
                 .replace({"nan": "", "None": ""})
             )
 
@@ -514,13 +717,15 @@ def parse_rms_xls(file_source: Union[str, Path, bytes, io.BytesIO, Any]) -> pd.D
         )
 
     def _to_int(val: Any) -> int:
-        if pd.isna(val):
+        val = _ensure_scalar(val)
+        if val is None or pd.isna(val):
             return 0
         m = re.search(r"\d+", str(val))
         return int(m.group(0)) if m else 0
 
     def _to_money_int(val: Any) -> int:
-        if pd.isna(val) or val is None:
+        val = _ensure_scalar(val)
+        if val is None or pd.isna(val):
             return 0
         s = re.sub(r"[^\d]", "", str(val))
         return int(s) if s else 0
@@ -549,14 +754,57 @@ def parse_rms_xls(file_source: Union[str, Path, bytes, io.BytesIO, Any]) -> pd.D
             for f, s in zip(target_df["수강료"], target_df["회차"])
         ]
 
+    baza_hour_col_keys = set(CANONICAL_RMS_PRIORITY["바자관 인정기준"].keys())
+    baza_candidates = [
+        c
+        for c in target_df.columns
+        if re.sub(r"[\s_\-\.\/\\]+", "", str(c)) in baza_hour_col_keys
+    ]
     if "바자관 인정기준" in target_df.columns:
-        target_df["바자관시수"] = target_df["바자관 인정기준"].apply(normalize_baza_hours)
+        baza_col_s = target_df["바자관 인정기준"]
+        if isinstance(baza_col_s, pd.DataFrame):
+            baza_col_s = baza_col_s.iloc[:, 0]
+        baza_series = baza_col_s.apply(normalize_baza_hours)
+        other_baza_cols = [c for c in baza_candidates if c != "바자관 인정기준"]
+        if other_baza_cols:
+            for alt_col in other_baza_cols:
+                alt_col_s = target_df[alt_col]
+                if isinstance(alt_col_s, pd.DataFrame):
+                    alt_col_s = alt_col_s.iloc[:, 0]
+                alt_vals = alt_col_s.apply(normalize_baza_hours)
+                baza_series = pd.Series(
+                    [
+                        alt_v if (cur_v == "-" and re.match(r"^\d+T$", str(alt_v))) else cur_v
+                        for cur_v, alt_v in zip(baza_series, alt_vals)
+                    ],
+                    index=target_df.index,
+                )
+        target_df["바자관시수"] = baza_series
+        target_df["바자관 인정기준"] = baza_series
+    elif baza_candidates:
+        baza_series = pd.Series(["-"] * len(target_df), index=target_df.index)
+        for cand_col in baza_candidates:
+            cand_col_s = target_df[cand_col]
+            if isinstance(cand_col_s, pd.DataFrame):
+                cand_col_s = cand_col_s.iloc[:, 0]
+            cand_vals = cand_col_s.apply(normalize_baza_hours)
+            baza_series = pd.Series(
+                [
+                    alt_v if (cur_v == "-" and re.match(r"^\d+T$", str(alt_v))) else cur_v
+                    for cur_v, alt_v in zip(baza_series, cand_vals)
+                ],
+                index=target_df.index,
+            )
+        target_df["바자관시수"] = baza_series
+        target_df["바자관 인정기준"] = baza_series
     else:
         target_df["바자관시수"] = "-"
+        target_df["바자관 인정기준"] = "-"
 
     # 강의상태 ("판매 중" / "판매중지") 표준화 컬럼 생성
     def _standardize_sale_status(val: Any) -> str:
-        if pd.isna(val) or val is None:
+        val = _ensure_scalar(val)
+        if val is None or pd.isna(val):
             return "판매 중"
         s = str(val).strip()
         if not s or s == "-" or s.lower() == "nan":
@@ -599,6 +847,9 @@ def parse_rms_xls(file_source: Union[str, Path, bytes, io.BytesIO, Any]) -> pd.D
     target_df["요일전체시간키_리스트"] = [ps["day_full_keys"] for ps in parsed_schedules]
     target_df["표준수업시간"] = [ps["formatted_schedule"] for ps in parsed_schedules]
     target_df["간결수업시간"] = [ps["compact_schedule"] for ps in parsed_schedules]
+    target_df["수업시간_진행시간포함"] = [ps["compact_schedule_with_duration"] for ps in parsed_schedules]
+    target_df["수업시간_진행시간"] = [ps["duration_label"] for ps in parsed_schedules]
+    target_df["수업시간_진행분"] = [ps["duration_minutes"] for ps in parsed_schedules]
 
     # 수강생 관련 수치 컬럼 정수화 및 파생 컬럼 생성
     for stu_col in ("가등록포함수강생수", "완납&분납수강생수", "결제인원"):

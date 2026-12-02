@@ -20,6 +20,7 @@ import importlib
 import io
 import json
 import os
+import socket
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -31,12 +32,16 @@ if str(PROJECT_ROOT) not in sys.path:
 os.chdir(str(PROJECT_ROOT))
 
 import pandas as pd
+import pypdf
 import streamlit as st
 import streamlit.components.v1 as components
 
+import core.brochure_generator as _brochure_gen_mod
 import core.cumulative_db as _cum_db_mod
 import core.exporter as _exporter_mod
 import core.matcher as _matcher_mod
+import core.pdf_extractor as _pdf_extractor_mod
+import core.storage_manager as _storage_mgr_mod
 import core.text_improver as _text_improver_mod
 import core.title_suggester as _title_suggester_mod
 import core.version as _version_mod
@@ -51,9 +56,20 @@ importlib.reload(_title_suggester_mod)
 importlib.reload(_cum_db_mod)
 importlib.reload(_matcher_mod)
 importlib.reload(_exporter_mod)
+importlib.reload(_storage_mgr_mod)
+importlib.reload(_pdf_extractor_mod)
+importlib.reload(_brochure_gen_mod)
 importlib.reload(_version_mod)
 
 from core.version import APP_VERSION, BUILD_DATE, RELEASE_NOTES
+from core.brochure_generator import (
+    convert_office_to_pdf_com,
+    detect_dominant_month,
+    generate_booklet_pptx,
+    generate_timetable_xlsx,
+    run_brochure_crosscheck,
+    strip_leading_category_brackets,
+)
 
 from core.cumulative_db import (
     build_pivot_table,
@@ -93,6 +109,27 @@ from core.matcher import (
     export_results_to_google_sheets,
     generate_pdf_fix_request_messages,
     run_rms_pdf_crosscheck,
+)
+from core.pdf_extractor import (
+    build_individual_course_pdfs_zip,
+    build_instructor_staple_pdfs_zip,
+    build_merged_pdf_for_courses,
+    calculate_merged_pdf_stats,
+    generate_pdf_preview_html,
+    group_courses_into_instructor_sets,
+    is_exposure_course,
+    parse_page_range_str,
+    prepare_and_sort_printable_courses,
+)
+from core.storage_manager import (
+    clear_storage,
+    detect_google_drive_root,
+    get_default_storage_path,
+    is_google_drive_path,
+    load_stored_file,
+    migrate_local_files_to_storage,
+    resolve_storage_dir,
+    save_stored_file,
 )
 from core.text_improver import (
     analyze_course_text_content,
@@ -197,7 +234,107 @@ DEFAULT_USER_SETTINGS: Dict[str, Any] = {
     "gemini_api_key": "",
     "export_sheet_url": "",
     "exclude_stopped": False,
+    "storage_dir": str(get_default_storage_path()),
 }
+
+
+def get_internal_ip() -> str:
+    """내 PC의 사내 내부망(LAN) IP 주소를 자동 조회합니다."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.1)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except Exception:
+            return "127.0.0.1"
+
+
+def merge_pdf_bytes_list(pdf_files_data: List[Tuple[str, bytes]]) -> Tuple[str, bytes]:
+    """다중 업로드된 PDF들을 단일 PDF 바이트로 병합하여 페이지 번호와 1:1 일치시킵니다."""
+    valid_items = [(fname, fb) for fname, fb in pdf_files_data if fb and len(fb) > 0]
+    if not valid_items:
+        return "", b""
+    if len(valid_items) == 1:
+        return valid_items[0][0], valid_items[0][1]
+    writer = pypdf.PdfWriter()
+    added_pages = 0
+    for _, fbytes in valid_items:
+        try:
+            reader = pypdf.PdfReader(io.BytesIO(fbytes))
+            for page in reader.pages:
+                writer.add_page(page)
+                added_pages += 1
+        except Exception:
+            pass
+    if added_pages == 0:
+        return "", b""
+    bio = io.BytesIO()
+    writer.write(bio)
+    merged_bytes = bio.getvalue()
+    if not merged_bytes:
+        return "", b""
+    first_name = valid_items[0][0]
+    return f"{first_name} 외 {len(valid_items) - 1}건", merged_bytes
+
+
+def style_comparison_dataframe(df: pd.DataFrame) -> Any:
+    """
+    화면 테이블에 4단계 상태별 색상을 엄격히 분리하여 적용합니다.
+    1. 🟢 이상없음 (✅ 정상): 행 #EAFAF1 / 상태 글자 #1E8449 볼드
+    2. 🟡 문구오류 (🟡 문구오류 / 확인필요): 행 #FEF9E7 / 상태 셀 #F9E79F / 글자 #9A7D0A 볼드
+    3. 🔴 중대한 오류 (🔴 오류 / 🚨): 행 #FADBD8 / 상태·중대오류 셀 #F1948A / 글자 #78281F 볼드
+    4. ⚪ PDF 미수록 (⚪ PDF 미수록): 행 #F2F4F4 / 글자 #5D6D7E
+    """
+    def _apply_row_styles(row: pd.Series) -> List[str]:
+        status_val = str(row.get("검수상태", row.get("최종검수상태", ""))).strip()
+        crit_val = str(row.get("중대오류", "-")).strip()
+        is_crit = crit_val.startswith("🚨")
+
+        if status_val.startswith("⚪") or "미수록" in status_val or "판매중지" in status_val:
+            level = 4
+            row_css = "background-color: #F2F4F4; color: #5D6D7E;"
+        elif status_val.startswith("✅") or "완벽 일치" in status_val or "정상" in status_val:
+            level = 1
+            row_css = "background-color: #EAFAF1; color: #111111;"
+        elif status_val.startswith("🟡") or "문구오류" in status_val or "확인필요" in status_val or "차이" in status_val:
+            if is_crit or status_val.startswith("🔴"):
+                level = 3
+                row_css = "background-color: #FADBD8; color: #78281F;"
+            else:
+                level = 2
+                row_css = "background-color: #FEF9E7; color: #9A7D0A;"
+        elif is_crit or status_val.startswith("🔴") or "오류" in status_val or "불일치" in status_val or "오타" in status_val or "모순" in status_val:
+            level = 3
+            row_css = "background-color: #FADBD8; color: #78281F;"
+        else:
+            level = 0
+            row_css = ""
+
+        styles = [row_css] * len(row)
+        baza_cmp_val = str(row.get("바자관시수 비교", "")).strip()
+        has_baza_err = baza_cmp_val.startswith("🔴")
+        sched_cmp_val = str(row.get("수업시간 비교", "")).strip()
+        has_sched_err = sched_cmp_val.startswith("🔴")
+        for idx, col in enumerate(row.index):
+            if level == 1 and col in ("검수상태", "최종검수상태", "강좌명 일치여부", "바자관시수 비교", "수업시간 비교"):
+                styles[idx] = "background-color: #EAFAF1; color: #1E8449; font-weight: bold;"
+            elif level == 2 and col in ("검수상태", "최종검수상태", "강좌명 일치여부", "강좌명"):
+                styles[idx] = "background-color: #F9E79F; color: #9A7D0A; font-weight: bold;"
+            elif level == 3:
+                if col in ("검수상태", "최종검수상태", "중대오류") or (is_crit and col == "중대오류"):
+                    styles[idx] = "background-color: #F1948A; color: #78281F; font-weight: bold;"
+                elif has_baza_err and col in ("RMS 바자관", "PDF 바자관", "바자관시수 비교"):
+                    styles[idx] = "background-color: #F1948A; color: #78281F; font-weight: bold;"
+                elif has_sched_err and col in ("RMS 수업시간", "PDF 수업시간", "수업시간 비교"):
+                    styles[idx] = "background-color: #F1948A; color: #78281F; font-weight: bold;"
+        return styles
+
+    return df.style.apply(_apply_row_styles, axis=1)
 
 
 def load_user_settings() -> Dict[str, Any]:
@@ -280,6 +417,21 @@ def parse_all_pdfs_cached(
     if parsed_dfs:
         return pd.concat(parsed_dfs, ignore_index=True)
     return pd.DataFrame()
+
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def parse_pdf_by_md5_cached(
+    _pdf_bytes: bytes,
+    pdf_md5: str,
+    target_ym: str = "2027-01",
+) -> pd.DataFrame:
+    """
+    active_pdf_bytes의 MD5 해시(pdf_md5)를 기준으로 파싱 결과(parsed_pdf_courses)를 캐싱하여
+    새로고침(F5) 시에도 재파싱 대기 없이 즉시 검수 및 출력 탭에 복원되도록 합니다.
+    """
+    if not _pdf_bytes or len(_pdf_bytes) == 0:
+        return pd.DataFrame()
+    return parse_syllabus_pdf(io.BytesIO(_pdf_bytes), target_ym=target_ym)
 
 
 CACHE_VERSION_SALT = f"{APP_VERSION}_{BUILD_DATE.replace(' ', '_')}"
@@ -373,20 +525,143 @@ def build_multi_section_report_tsv_cached(
     )
 
 
+@st.cache_data(show_spinner=False, max_entries=8)
+def build_merged_pdf_cached(
+    _pdf_bytes: bytes,
+    _course_list: List[Dict[str, Any]],
+    cache_key: str,
+    copies: int = 1,
+    collate_mode: str = "per_instructor",
+    prevent_duplex_overlap: bool = True,
+    include_exposure: bool = False,
+) -> bytes:
+    """선택 강좌·강사묶음·부수·정렬·양면여백 기준 통합 PDF 생성을 캐싱합니다."""
+    return build_merged_pdf_for_courses(
+        pdf_bytes=_pdf_bytes,
+        course_list=_course_list,
+        copies=copies,
+        collate_mode=collate_mode,
+        prevent_duplex_overlap=prevent_duplex_overlap,
+        include_exposure=include_exposure,
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def build_individual_zip_cached(
+    _pdf_bytes: bytes,
+    _course_list: List[Dict[str, Any]],
+    cache_key: str,
+    copies: int = 1,
+    repeat_in_file: bool = False,
+    prevent_duplex_overlap: bool = True,
+    include_exposure: bool = False,
+) -> bytes:
+    """강사별 스테이플 전용 개별 묶음 PDF (.zip) 생성을 캐싱합니다."""
+    return build_instructor_staple_pdfs_zip(
+        pdf_bytes=_pdf_bytes,
+        course_list=_course_list,
+        copies=copies,
+        repeat_in_file=repeat_in_file,
+        prevent_duplex_overlap=prevent_duplex_overlap,
+        include_exposure=include_exposure,
+    )
+
+
+def normalize_grade_bucket(raw_grade: str, title: str = "") -> str:
+    """강좌 학년 문자열을 표준 학년 그룹(고1, 고2, 고3·N수 등)으로 정규화합니다."""
+    g = str(raw_grade or "").strip()
+    t = str(title or "").strip()
+    combined = f"{g} {t}"
+    if "고1" in g or "[고1]" in t or g == "1":
+        return "고1"
+    if "고2" in g or "[고2]" in t or g == "2":
+        return "고2"
+    if any(tok in combined for tok in ("고3", "N수", "n수", "재수", "수능", "고3·N수", "고3/N수")):
+        return "고3·N수"
+    return g if g else "미지정"
+
+
+def match_grade_filter(raw_grade: str, title: str, selected_grades: List[str]) -> bool:
+    """학년별 필터(전체, 고1, 고2, 고3·N수 등 복수 선택 지원) 매칭 여부를 반환합니다."""
+    if not selected_grades or "전체" in selected_grades:
+        return True
+    g = str(raw_grade or "").strip()
+    t = str(title or "").strip()
+    combined = f"{g} {t}"
+    norm = normalize_grade_bucket(g, t)
+    for sel in selected_grades:
+        if sel == "고1" and ("고1" in combined or norm == "고1"):
+            return True
+        if sel == "고2" and ("고2" in combined or norm == "고2"):
+            return True
+        if sel == "고3·N수" and (
+            any(tok in combined for tok in ("고3", "N수", "n수", "재수", "수능")) or norm == "고3·N수"
+        ):
+            return True
+        if sel == norm or sel == g or (sel and sel in g):
+            return True
+    return False
+
+
+def match_subject_filter(raw_subject: str, selected_subjects: List[str]) -> bool:
+    """과목(영역)별 필터(전체, 국어, 수학, 영어, 사회탐구/통합사회, 과학탐구/통합과학, 논술 등) 매칭 여부를 반환합니다."""
+    if not selected_subjects or "전체" in selected_subjects:
+        return True
+    s = str(raw_subject or "").strip()
+    for sel in selected_subjects:
+        if sel == s:
+            return True
+        if sel == "국어" and any(k in s for k in ("국어", "화작", "언매", "문학", "독서")):
+            return True
+        if sel == "수학" and "논술" not in s and any(
+            k in s for k in ("수학", "미적", "기하", "확통", "수1", "수2", "수Ⅰ", "수Ⅱ", "대수")
+        ):
+            return True
+        if sel == "영어" and "영어" in s:
+            return True
+        if sel == "사회탐구/통합사회" and any(
+            k in s for k in ("사회", "사탐", "통사", "한국사", "윤리", "지리", "역사", "정치", "경제", "사문", "생윤", "윤사", "한지", "세지", "동아시아", "세계사")
+        ):
+            return True
+        if sel == "과학탐구/통합과학" and any(
+            k in s for k in ("과학", "과탐", "통과", "물리", "화학", "생명", "생물", "지구", "지학", "물1", "물2", "화1", "화2", "생1", "생2", "지1", "지2")
+        ):
+            return True
+        if sel == "논술" and "논술" in s:
+            return True
+        if sel and sel in s:
+            return True
+    return False
+
+
 mapper = get_or_init_mapper()
 user_settings = load_user_settings()
 
 # 세션 상태 초기화
 if "rms_df_raw" not in st.session_state:
     st.session_state["rms_df_raw"] = None
+if "active_pdf_bytes" not in st.session_state:
+    st.session_state["active_pdf_bytes"] = None
+if "active_pdf_name" not in st.session_state:
+    st.session_state["active_pdf_name"] = ""
+if "active_pdf_time" not in st.session_state:
+    st.session_state["active_pdf_time"] = ""
+if "active_pdf_md5" not in st.session_state:
+    st.session_state["active_pdf_md5"] = ""
+if "parsed_pdf_courses" not in st.session_state:
+    st.session_state["parsed_pdf_courses"] = None
 if "syllabus_pdf_df" not in st.session_state:
     st.session_state["syllabus_pdf_df"] = None
+if "raw_pdf_bytes" not in st.session_state:
+    st.session_state["raw_pdf_bytes"] = None
 if "crosscheck_result" not in st.session_state:
     st.session_state["crosscheck_result"] = None
 if "ai_titles_df" not in st.session_state:
     st.session_state["ai_titles_df"] = None
 if "ai_single_suggestions" not in st.session_state:
     st.session_state["ai_single_suggestions"] = {}
+if "uploader_reset_cnt" not in st.session_state:
+    st.session_state["uploader_reset_cnt"] = 0
 
 # -------------------------------------------------------------------------
 # 상단 타이틀 배너
@@ -405,6 +680,19 @@ st.markdown(
 # 사이드바 설정 영역
 # -------------------------------------------------------------------------
 with st.sidebar:
+    # 사내 내부망(LAN) 전용 접속 안내 (8504 고정)
+    internal_ip = get_internal_ip()
+    st.markdown(
+        f"""
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+            <div style="font-weight:700; color:#1e293b; font-size:0.88rem; margin-bottom:4px;">🌐 사내 내부망(LAN) 접속 안내</div>
+            <div style="font-size:0.82rem; color:#0f172a;">🖥️ <b>내 PC 접속:</b> <a href="http://localhost:8504" target="_blank">http://localhost:8504</a></div>
+            <div style="font-size:0.82rem; color:#0f172a; margin-top:3px;">🏢 <b>사내 내부망 접속:</b> <a href="http://{internal_ip}:8504" target="_blank">http://{internal_ip}:8504</a><br><span style="font-size:0.75rem; color:#64748b;">(내 PC가 켜져 있는 동안 접속 가능)</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     # 실시간 배포 버전 및 릴리스 노트 카드
     release_items_html = "".join(f"<div style='margin-bottom:3px;'>• {r}</div>" for r in RELEASE_NOTES)
     st.markdown(
@@ -424,6 +712,38 @@ with st.sidebar:
     )
 
     st.subheader("⚙️ 시스템 및 검수 설정")
+
+    # 영구 파일 보관소 (구글 드라이브 데스크톱 폴더 자동 탐색·영구 고정)
+    detected_default_storage = get_default_storage_path()
+    saved_storage_dir = (user_settings.get("storage_dir") or "").strip()
+    local_fallback_str = str(PROJECT_ROOT / "persistent_storage")
+    is_saved_local_fallback = bool(saved_storage_dir) and (
+        os.path.normcase(os.path.abspath(saved_storage_dir))
+        == os.path.normcase(os.path.abspath(local_fallback_str))
+    )
+    if (not saved_storage_dir or is_saved_local_fallback) and is_google_drive_path(detected_default_storage):
+        default_storage_val = str(detected_default_storage)
+        if user_settings.get("storage_dir") != default_storage_val:
+            user_settings["storage_dir"] = default_storage_val
+            save_user_settings(user_settings)
+    else:
+        default_storage_val = saved_storage_dir or str(detected_default_storage)
+
+    storage_dir_input = st.text_input(
+        "📂 파일 자동 보관 경로 (구글 드라이브 데스크톱 폴더 지정 가능)",
+        value=default_storage_val,
+        help="업로드된 엑셀·PDF 원본 파일과 메타데이터를 영구 저장하는 경로입니다. 데스크톱용 Google 드라이브 폴더가 감지되면 자동으로 영구 고정됩니다.",
+    )
+    if storage_dir_input != user_settings.get("storage_dir", ""):
+        user_settings["storage_dir"] = storage_dir_input
+        save_user_settings(user_settings)
+
+    active_storage_dir = resolve_storage_dir(storage_dir_input)
+    is_gdrive_active = is_google_drive_path(active_storage_dir)
+    storage_icon = "☁️" if is_gdrive_active else "💾"
+    storage_status_label = "자동 보관 경로 (Google 드라이브 연동)" if is_gdrive_active else "로컬 보관 경로 (Google 드라이브 미감지)"
+    st.caption(f"{storage_icon} **{storage_status_label}:** `{active_storage_dir}`")
+    sidebar_file_time_placeholder = st.empty()
 
     # Gemini API 키 설정
     existing_key = user_settings.get("gemini_api_key", "") or get_gemini_api_key() or ""
@@ -470,14 +790,15 @@ with st.sidebar:
 # -------------------------------------------------------------------------
 st.markdown("#### 📂 1. 데이터 파일 업로드 (RMS 강좌정보 엑셀 & 강의계획서 PDF)")
 col_upload_rms, col_upload_pdf = st.columns(2)
+_reset_cnt = st.session_state["uploader_reset_cnt"]
 
 with col_upload_rms:
     uploaded_rms_files = st.file_uploader(
         "📋 **1. RMS 강좌정보 엑셀 업로드** (`.xls`, `.xlsx` 다중 지원)",
         type=["xls", "xlsx"],
         accept_multiple_files=True,
-        help="메가스터디 RMS에서 다운로드한 강좌목록 엑셀 파일입니다. 여러 달의 파일을 한 번에 올리면 월별 누적 DB에 즉시 반영됩니다.",
-        key="uploader_rms_files",
+        help="메가스터디 RMS에서 다운로드한 강좌목록 엑셀 파일입니다. 업로드 시 영구 보관소에 자동 저장됩니다.",
+        key=f"uploader_rms_files_{_reset_cnt}",
     )
 
 with col_upload_pdf:
@@ -486,30 +807,26 @@ with col_upload_pdf:
         type=["pdf"],
         accept_multiple_files=True,
         help="브로슈어 제작용 단일 통합 PDF 또는 강사별 개별 PDF 파일들을 동시에 업로드할 수 있습니다.",
-        key="uploader_pdf_files",
+        key=f"uploader_pdf_files_{_reset_cnt}",
     )
 
 # -------------------------------------------------------------------------
-# 상단 컨트롤 바: [📅 스냅샷 기준일 설정] & [☑️ 판매중지 강좌 제외]
+# 상단 컨트롤 바: [📅 검수 기준 연월 확인] & [☑️ 판매중지 강좌 제외]
 # -------------------------------------------------------------------------
-col_snap_cfg, col_toggle = st.columns([1.5, 2.0])
+col_snap_cfg, col_toggle = st.columns([1.2, 2.3])
 
-# RMS 엑셀 파일명에서 기준 스냅샷 날짜 선감지
+# RMS 엑셀 파일명에서 기준 연월 선감지
 detected_default_snap = "2027-01-20"
 if uploaded_rms_files:
     first_f = uploaded_rms_files[0]
     detected_default_snap = detect_snapshot_date_from_filename(first_f.name, fallback_ym=user_settings.get("target_ym", "2027-01"))
 
+current_snapshot_key = normalize_snapshot_key(detected_default_snap)
+st.session_state["custom_snapshot_date"] = current_snapshot_key
+
 with col_snap_cfg:
-    snapshot_date_input = st.text_input(
-        "📅 **통계 기준일(스냅샷)**",
-        value=st.session_state.get("custom_snapshot_date", detected_default_snap),
-        help="RMS 수강생 누적 관리 기준일입니다. 기본값: 파일명 기반 매월 20일(YYYY-MM-20).",
-        key="input_snapshot_date",
-    )
-    current_snapshot_key = normalize_snapshot_key(snapshot_date_input)
-    st.session_state["custom_snapshot_date"] = current_snapshot_key
-    st.caption(f"📌 **{format_snapshot_label(current_snapshot_key)}**")
+    st.markdown(f"📅 **검수 대상 연월:** `{current_snapshot_key[:7]}`")
+    st.caption("RMS 파일명 기반 자동 감지")
 
 with col_toggle:
     exclude_stopped = st.checkbox(
@@ -520,7 +837,7 @@ with col_toggle:
     )
 
 # -------------------------------------------------------------------------
-# RMS 파일 파싱 및 처리 (@st.cache_data 파일 바이트 캐싱 적용)
+# RMS 파일 파싱 및 영구 보관 처리
 # -------------------------------------------------------------------------
 raw_rms_df = None
 selected_rms_ym = user_settings.get("target_ym", "2027-01")
@@ -537,13 +854,19 @@ if uploaded_rms_files:
             st.session_state["rms_df_raw"] = raw_rms_df
             st.session_state["selected_rms_ym"] = selected_rms_ym
             st.session_state["rms_file_hash"] = f_hash
+            # 영구 보관소 자동 저장
+            if f_hash != st.session_state.get("last_saved_rms_hash"):
+                meta_info = save_stored_file(active_storage_dir, "rms", f.name, f_bytes)
+                st.session_state["last_saved_rms_hash"] = f_hash
+                st.session_state["rms_filename"] = meta_info.get("original_filename", f.name)
+                st.session_state["rms_uploaded_at"] = meta_info.get("uploaded_at", "")
             # 매월 20일 기준 스냅샷 DB에 자동 등록/업데이트
             upsert_snapshot_data(raw_rms_df, current_snapshot_key, filter_stopped=exclude_stopped)
             st.session_state["active_snapshot_key"] = current_snapshot_key
         except Exception as e:
             st.error(f"❌ RMS 엑셀 파싱 중 오류가 발생했습니다: {e}")
     else:
-        file_map: Dict[str, pd.DataFrame] = {}
+        file_map: Dict[str, Any] = {}
         combined_hash_parts = []
         for f in uploaded_rms_files:
             try:
@@ -553,46 +876,238 @@ if uploaded_rms_files:
                 parsed = parse_rms_cached(_file_bytes=f_bytes, file_hash=f_hash, file_name=f.name)
                 ym_found = detect_dominant_year_month(parsed, default_ym="2027-01")
                 f_snap = detect_snapshot_date_from_filename(f.name, fallback_ym=ym_found)
-                file_map[f"{f.name} ({format_snapshot_label(f_snap)})"] = (parsed, f_snap, ym_found)
+                file_map[f"{f.name} ({format_snapshot_label(f_snap)})"] = (parsed, f_snap, ym_found, f.name, f_bytes, f_hash)
                 # 각 파일별 매월 20일 스냅샷 DB에 자동 등록
                 upsert_snapshot_data(parsed, f_snap, filter_stopped=exclude_stopped)
             except Exception as e:
                 st.warning(f"⚠️ '{f.name}' 파싱 실패: {e}")
 
         if file_map:
-            st.success(f"🎉 **총 {len(file_map)}개 시점의 RMS 파일이 파싱되어 매월 20일 스냅샷 DB에 자동 분류·저장되었습니다.**")
+            st.success(f"🎉 **총 {len(file_map)}개의 RMS 수업목록 파일이 성공적으로 로드되었습니다.**")
             selected_name = st.selectbox(
                 "현재 검수 및 대시보드 기준으로 볼 RMS 파일을 선택하세요:",
                 options=list(file_map.keys()),
                 index=0,
             )
-            raw_rms_df, cur_snap, cur_ym = file_map[selected_name]
+            raw_rms_df, cur_snap, cur_ym, sel_fname, sel_fbytes, sel_fhash = file_map[selected_name]
             st.session_state["rms_df_raw"] = raw_rms_df
             selected_rms_ym = cur_ym
             st.session_state["selected_rms_ym"] = selected_rms_ym
             st.session_state["active_snapshot_key"] = cur_snap
             st.session_state["rms_file_hash"] = "_".join(combined_hash_parts)
+            if sel_fhash != st.session_state.get("last_saved_rms_hash"):
+                meta_info = save_stored_file(active_storage_dir, "rms", sel_fname, sel_fbytes)
+                st.session_state["last_saved_rms_hash"] = sel_fhash
+                st.session_state["rms_filename"] = meta_info.get("original_filename", sel_fname)
+                st.session_state["rms_uploaded_at"] = meta_info.get("uploaded_at", "")
 elif st.session_state.get("rms_df_raw") is not None:
     raw_rms_df = st.session_state["rms_df_raw"]
     selected_rms_ym = st.session_state.get("selected_rms_ym", selected_rms_ym)
+else:
+    # 영구 보관소에서 최신 RMS 엑셀 자동 로드
+    stored_rms = load_stored_file(active_storage_dir, "rms")
+    if stored_rms is not None:
+        s_name, s_bytes, s_time = stored_rms
+        try:
+            s_hash = f"{s_name}_{len(s_bytes)}"
+            raw_rms_df = parse_rms_cached(_file_bytes=s_bytes, file_hash=s_hash, file_name=s_name)
+            detected_ym = detect_dominant_year_month(raw_rms_df, default_ym=selected_rms_ym)
+            selected_rms_ym = detected_ym
+            st.session_state["rms_df_raw"] = raw_rms_df
+            st.session_state["selected_rms_ym"] = selected_rms_ym
+            st.session_state["rms_file_hash"] = s_hash
+            st.session_state["last_saved_rms_hash"] = s_hash
+            st.session_state["rms_filename"] = s_name
+            st.session_state["rms_uploaded_at"] = s_time
+            f_snap = detect_snapshot_date_from_filename(s_name, fallback_ym=selected_rms_ym)
+            upsert_snapshot_data(raw_rms_df, f_snap, filter_stopped=exclude_stopped)
+            st.session_state["active_snapshot_key"] = f_snap
+        except Exception as e:
+            st.warning(f"⚠️ 보관된 RMS 파일 자동 로드 중 오류: {e}")
 
 # -------------------------------------------------------------------------
-# PDF 파일 파싱 및 처리 (@st.cache_data 파일 바이트 캐싱 적용 - 0.00초 즉시 반환)
+# PDF 파일 파싱, 영구 보관 저장(latest_pdf.pdf) 및 F5 새로고침 자동 로드 일원화
 # -------------------------------------------------------------------------
-syllabus_pdf_df = None
-pdf_files_hash = "none"
-if uploaded_pdf_files:
+pdf_upload_list = (
+    uploaded_pdf_files
+    if isinstance(uploaded_pdf_files, list)
+    else ([uploaded_pdf_files] if uploaded_pdf_files is not None else [])
+)
+
+active_pdf_bytes: Optional[bytes] = None
+active_pdf_name: str = ""
+active_pdf_time: str = ""
+active_pdf_md5: str = ""
+parsed_pdf_courses: Optional[pd.DataFrame] = None
+syllabus_pdf_df: Optional[pd.DataFrame] = None
+pdf_files_hash: str = "none"
+
+if not pdf_upload_list:
+    # 새로고침(F5) 또는 업로더가 비어 있는 경우(None 또는 []) -> 세션 캐시 또는 영구 보관소에서 즉시 복원
+    session_pdf_bytes = st.session_state.get("active_pdf_bytes") or st.session_state.get("raw_pdf_bytes")
+    if isinstance(session_pdf_bytes, (bytes, bytearray)) and len(session_pdf_bytes) > 0:
+        active_pdf_bytes = bytes(session_pdf_bytes)
+        active_pdf_name = st.session_state.get("active_pdf_name") or st.session_state.get("pdf_filename") or "latest_pdf.pdf"
+        active_pdf_time = st.session_state.get("active_pdf_time") or st.session_state.get("pdf_uploaded_at") or "-"
+        active_pdf_md5 = st.session_state.get("active_pdf_md5") or hashlib.md5(active_pdf_bytes).hexdigest()
+        expected_sig = f"{active_pdf_md5}_{selected_rms_ym}"
+        if (
+            st.session_state.get("parsed_pdf_courses") is not None
+            and st.session_state.get("parsed_pdf_cache_sig") == expected_sig
+        ):
+            parsed_pdf_courses = st.session_state["parsed_pdf_courses"]
+        else:
+            parsed_pdf_courses = parse_pdf_by_md5_cached(
+                _pdf_bytes=active_pdf_bytes,
+                pdf_md5=active_pdf_md5,
+                target_ym=selected_rms_ym,
+            )
+    else:
+        stored_pdf = load_stored_file(active_storage_dir, "pdf")
+        if stored_pdf is not None:
+            p_name, p_bytes, p_time = stored_pdf
+            if p_bytes and len(p_bytes) > 0:
+                try:
+                    active_pdf_bytes = p_bytes
+                    active_pdf_name = p_name
+                    active_pdf_time = p_time
+                    active_pdf_md5 = hashlib.md5(active_pdf_bytes).hexdigest()
+                    parsed_pdf_courses = parse_pdf_by_md5_cached(
+                        _pdf_bytes=active_pdf_bytes,
+                        pdf_md5=active_pdf_md5,
+                        target_ym=selected_rms_ym,
+                    )
+                    st.session_state["last_saved_pdf_md5"] = active_pdf_md5
+                except Exception as e:
+                    st.warning(f"⚠️ 보관된 PDF 파일 자동 로드 중 오류: {e}")
+else:
+    # 신규 PDF 업로드(단일 또는 다중): 반드시 getvalue()만 사용하여 0바이트 포인터 소진 원천 방지
     try:
-        pdf_files_data = [(f.name, f.getvalue()) for f in uploaded_pdf_files]
-        pdf_files_hash = compute_pdf_hash(pdf_files_data, extra_tag=selected_rms_ym)
-        syllabus_pdf_df = parse_all_pdfs_cached(_files_data=pdf_files_data, files_hash=pdf_files_hash, target_ym=selected_rms_ym)
-        st.session_state["syllabus_pdf_df"] = syllabus_pdf_df
-        st.session_state["pdf_files_hash"] = pdf_files_hash
+        raw_pdf_data: List[Tuple[str, bytes]] = []
+        for f in pdf_upload_list:
+            fb = f.getvalue()
+            if fb and len(fb) > 0:
+                raw_pdf_data.append((f.name, fb))
+
+        if not raw_pdf_data:
+            st.error("❌ 업로드된 PDF 파일의 크기가 0 byte입니다. 올바른 PDF 파일을 선택해 주세요.")
+        else:
+            merged_pdf_name, merged_pdf_bytes = merge_pdf_bytes_list(raw_pdf_data)
+            if not merged_pdf_bytes or len(merged_pdf_bytes) == 0:
+                st.error("❌ 업로드된 PDF에서 유효한 페이지를 읽을 수 없습니다 (0 byte).")
+            else:
+                active_pdf_bytes = merged_pdf_bytes
+                active_pdf_md5 = hashlib.md5(active_pdf_bytes).hexdigest()
+                if (
+                    active_pdf_md5 != st.session_state.get("last_saved_pdf_md5")
+                    or not (active_storage_dir / "latest_pdf.pdf").exists()
+                ):
+                    meta_pdf = save_stored_file(
+                        active_storage_dir,
+                        "pdf",
+                        merged_pdf_name,
+                        active_pdf_bytes,
+                    )
+                    st.session_state["last_saved_pdf_md5"] = active_pdf_md5
+                    active_pdf_name = meta_pdf.get("original_filename", merged_pdf_name)
+                    active_pdf_time = meta_pdf.get("uploaded_at", "")
+                else:
+                    active_pdf_name = st.session_state.get("active_pdf_name") or merged_pdf_name
+                    active_pdf_time = st.session_state.get("active_pdf_time") or ""
+
+                parsed_pdf_courses = parse_pdf_by_md5_cached(
+                    _pdf_bytes=active_pdf_bytes,
+                    pdf_md5=active_pdf_md5,
+                    target_ym=selected_rms_ym,
+                )
     except Exception as e:
-        st.error(f"❌ PDF 파싱 중 오류가 발생했습니다: {e}")
-elif st.session_state.get("syllabus_pdf_df") is not None:
-    syllabus_pdf_df = st.session_state["syllabus_pdf_df"]
-    pdf_files_hash = st.session_state.get("pdf_files_hash", f"session_{len(syllabus_pdf_df)}_{selected_rms_ym}")
+        st.error(f"❌ PDF 파싱 또는 영구 보관 저장 중 오류가 발생했습니다: {e}")
+
+# 통합 변수(active_pdf_bytes / active_pdf_name / active_pdf_time / parsed_pdf_courses) 세션 동기화
+if active_pdf_bytes and len(active_pdf_bytes) > 0:
+    if parsed_pdf_courses is None and st.session_state.get("syllabus_pdf_df") is not None:
+        parsed_pdf_courses = st.session_state["syllabus_pdf_df"]
+    syllabus_pdf_df = parsed_pdf_courses
+    pdf_files_hash = f"{active_pdf_md5}_{selected_rms_ym}"
+    st.session_state["active_pdf_bytes"] = active_pdf_bytes
+    st.session_state["active_pdf_name"] = active_pdf_name
+    st.session_state["active_pdf_time"] = active_pdf_time
+    st.session_state["active_pdf_md5"] = active_pdf_md5
+    st.session_state["parsed_pdf_courses"] = parsed_pdf_courses
+    st.session_state["parsed_pdf_cache_sig"] = pdf_files_hash
+    # 하위 호환 키 동기화
+    st.session_state["raw_pdf_bytes"] = active_pdf_bytes
+    st.session_state["syllabus_pdf_df"] = parsed_pdf_courses
+    st.session_state["pdf_files_hash"] = pdf_files_hash
+    st.session_state["pdf_filename"] = active_pdf_name
+    st.session_state["pdf_uploaded_at"] = active_pdf_time
+
+# -------------------------------------------------------------------------
+# 누적 스냅샷 DB 구글 드라이브 자동 동기화 & 상단 적용 파일 배너 상시 표시
+# -------------------------------------------------------------------------
+if raw_rms_df is not None and is_google_drive_path(active_storage_dir):
+    _hist_sync_key = f"{st.session_state.get('rms_file_hash', 'none')}_{active_storage_dir}"
+    if st.session_state.get("last_hist_sync_key") != _hist_sync_key:
+        migrate_local_files_to_storage(active_storage_dir)
+        st.session_state["last_hist_sync_key"] = _hist_sync_key
+
+cur_rms_name = st.session_state.get("rms_filename") or "미등록"
+cur_rms_time = st.session_state.get("rms_uploaded_at") or "-"
+cur_pdf_name = active_pdf_name or st.session_state.get("active_pdf_name") or st.session_state.get("pdf_filename") or "미등록"
+cur_pdf_time = active_pdf_time or st.session_state.get("active_pdf_time") or st.session_state.get("pdf_uploaded_at") or "-"
+
+rms_disp_str = f"{cur_rms_name} (업로드: {cur_rms_time})" if cur_rms_name != "미등록" else "미등록 (업로드 필요)"
+pdf_disp_str = f"{cur_pdf_name} (업로드: {cur_pdf_time})" if cur_pdf_name != "미등록" else "미등록 (업로드 필요)"
+storage_badge_icon = "☁️" if is_google_drive_path(active_storage_dir) else "💾"
+
+sidebar_file_time_placeholder.markdown(
+    f"""
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:7px 9px; font-size:0.76rem; color:#334155; margin-bottom:8px; line-height:1.45;">
+        <div><b>📊 RMS 업로드:</b> {cur_rms_time}</div>
+        <div><b>📄 PDF 업로드:</b> {cur_pdf_time}</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+col_banner, col_clear_btn = st.columns([5.2, 1.3])
+with col_banner:
+    st.markdown(
+        f"""
+        <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; padding:10px 14px; font-size:0.86rem; color:#1e293b; font-weight:600; margin-bottom:0.5rem; line-height:1.55;">
+            <div>📌 <b>[현재 적용 파일]</b> 📊 RMS 엑셀: <span style="color:#1d4ed8;">{rms_disp_str}</span> &nbsp;|&nbsp; 📄 강의계획서 PDF: <span style="color:#0f766e;">{pdf_disp_str}</span></div>
+            <div style="margin-top:4px; font-size:0.82rem; color:#334155;">{storage_badge_icon} <b>자동 보관 경로:</b> <code style="background:#e2e8f0; padding:1px 6px; border-radius:4px; color:#0f172a;">{active_storage_dir}</code></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with col_clear_btn:
+    if st.button("🗑️ 보관 파일 초기화", use_container_width=True, help="저장된 RMS 엑셀과 강의계획서 PDF 원본 및 메타데이터를 삭제합니다."):
+        clear_storage(active_storage_dir)
+        for k in (
+            "rms_df_raw",
+            "active_pdf_bytes",
+            "active_pdf_name",
+            "active_pdf_time",
+            "active_pdf_md5",
+            "parsed_pdf_courses",
+            "parsed_pdf_cache_sig",
+            "syllabus_pdf_df",
+            "raw_pdf_bytes",
+            "crosscheck_result",
+            "rms_filename",
+            "rms_uploaded_at",
+            "pdf_filename",
+            "pdf_uploaded_at",
+            "last_saved_rms_hash",
+            "last_saved_pdf_hash",
+            "last_saved_pdf_md5",
+            "rms_file_hash",
+            "pdf_files_hash",
+        ):
+            st.session_state.pop(k, None)
+        st.session_state["uploader_reset_cnt"] += 1
+        st.rerun()
 
 # -------------------------------------------------------------------------
 # 판매중지 필터 적용 및 요약 배너 생성
@@ -867,280 +1382,22 @@ if crosscheck_result is not None:
 st.markdown("---")
 
 # -------------------------------------------------------------------------
-# 4대 핵심 탭 인터페이스 구성
+# 6대 핵심 탭 인터페이스 구성
 # -------------------------------------------------------------------------
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
-        "📈 Tab 1: 강사별 수강생 & 매월 20일 기준 비교 통계",
-        "🔍 Tab 2: 엑셀 vs PDF 강의계획서 정밀 검수",
-        "✍️ Tab 3: ✍️ 맞춤법 검사 & 긴 문장 축약",
-        "💾 Tab 4: 누적 DB 백업/관리 & 제외 강좌 확인",
+        "🔍 Tab 1: 엑셀 vs PDF 강의계획서 정밀 검수",
+        "🖨️ Tab 2: 강의계획서 개별/일괄 출력",
+        "🗓️ Tab 3: 한눈에 보기 자동생성 (중철·시간표 & 정밀검수)",
+        "✍️ Tab 4: 맞춤법 검사 & 긴 문장 축약",
+        "💾 Tab 5: 제외 강좌 확인 및 설정",
     ]
 )
 
 # =========================================================================
-# Tab 1: 📈 강사별 수강생 & 매월 20일 기준 비교 통계
+# Tab 1: 🔍 엑셀 vs PDF 강의계획서 정밀 검수
 # =========================================================================
 with tab1:
-    avail_snaps = get_available_snapshots()
-
-    if not avail_snaps:
-        st.info("💡 상단 업로드 영역에서 **RMS 수업목록 엑셀 파일(.xls, .xlsx)**을 업로드하면 매월 20일 기준 스냅샷이 자동 등록되어 비교 분석할 수 있습니다.")
-    else:
-        st.markdown("### 📅 1. 스냅샷 비교 시점 선택 (Snapshot Selector)")
-        st.caption("매월 20일 시점의 수강생 및 결제자수 데이터를 1:1로 대조하여 정확한 증감 통계를 분석합니다.")
-
-        # 최근 2개 스냅샷 자동 선택 (2개 이상이면 이전 달과 당월)
-        if len(avail_snaps) >= 2:
-            def_idx_a = len(avail_snaps) - 2
-            def_idx_b = len(avail_snaps) - 1
-        else:
-            def_idx_a = 0
-            def_idx_b = 0
-
-        col_snap_a, col_snap_b, col_btn_sync = st.columns([2, 2, 1.2])
-        with col_snap_a:
-            sel_snap_a = st.selectbox(
-                "📅 **기준 시점 A (전월 20일)**",
-                options=avail_snaps,
-                index=def_idx_a,
-                format_func=format_snapshot_label,
-                key="tab1_sel_snap_a",
-            )
-        with col_snap_b:
-            sel_snap_b = st.selectbox(
-                "📅 **비교 시점 B (당월 20일)**",
-                options=avail_snaps,
-                index=def_idx_b,
-                format_func=format_snapshot_label,
-                key="tab1_sel_snap_b",
-            )
-        with col_btn_sync:
-            st.write("")
-            st.write("")
-            if raw_rms_df is not None:
-                if st.button("💾 **현재 RMS 스냅샷 갱신**", use_container_width=True):
-                    cur_key = st.session_state.get("active_snapshot_key", normalize_snapshot_key(selected_rms_ym))
-                    ok, msg = upsert_snapshot_data(raw_rms_df, cur_key, filter_stopped=exclude_stopped)
-                    if ok:
-                        st.toast(msg, icon="✅")
-                        st.success(msg)
-                        st.rerun()
-                    else:
-                        st.error(msg)
-
-        st.session_state["selected_snapshot_a"] = sel_snap_a
-        st.session_state["selected_snapshot_b"] = sel_snap_b
-
-        # 1:1 비교 데이터 산출
-        comp_res = compare_two_snapshots(sel_snap_a, sel_snap_b)
-        kpi = comp_res.get("kpi", {})
-        comp_df = comp_res.get("comparison_df", pd.DataFrame())
-        short_a = comp_res.get("short_a", "전월")
-        short_b = comp_res.get("short_b", "당월")
-
-        # 4대 핵심 KPI 카드
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            crs_diff = kpi.get("courses_diff", 0)
-            st.metric(
-                label=f"유효 강좌수 변화 ({short_b})",
-                value=f"{kpi.get('courses_b', 0)}건",
-                delta=f"{'+' if crs_diff > 0 else ''}{crs_diff}건 ({short_a} {kpi.get('courses_a', 0)}건)",
-            )
-        with c2:
-            stu_diff = kpi.get("students_diff", 0)
-            stu_pct = kpi.get("students_pct", 0.0)
-            st.metric(
-                label=f"총 수강생수 변화 ({short_b})",
-                value=f"{kpi.get('students_b', 0):,}명",
-                delta=f"{'+' if stu_diff > 0 else ''}{stu_diff:,}명 ({'+' if stu_pct > 0 else ''}{stu_pct}%)",
-            )
-        with c3:
-            paid_diff = kpi.get("paid_diff", 0)
-            paid_pct = kpi.get("paid_pct", 0.0)
-            st.metric(
-                label=f"결제완료 인원 변화 ({short_b})",
-                value=f"{kpi.get('paid_b', 0):,}명",
-                delta=f"{'+' if paid_diff > 0 else ''}{paid_diff:,}명 ({'+' if paid_pct > 0 else ''}{paid_pct}%)",
-            )
-        with c4:
-            rate_diff = kpi.get("rate_diff", 0.0)
-            st.metric(
-                label=f"평균 결제율 변화 ({short_b})",
-                value=f"{kpi.get('rate_b', 0.0)}%",
-                delta=f"{'+' if rate_diff > 0 else ''}{rate_diff}%p ({short_a} {kpi.get('rate_a', 0.0)}%)",
-            )
-
-        st.markdown("---")
-        # -------------------------------------------------------------
-        # 2. 강사별 [A vs B] 1:1 정밀 비교 분석표 (Full Outer Join)
-        # -------------------------------------------------------------
-        st.markdown(f"### 👥 2. 강사별 [{short_a} vs {short_b}] 1:1 정밀 비교 분석표 (Full Outer Join)")
-        st.caption("• 신규개설(`🆕`) 강좌 및 종강(`⚪`) 강좌까지 누락 없이 자동 분류·대조됩니다.")
-
-        if not comp_df.empty:
-            # 4열 필터 컨트롤 바
-            f_col1, f_col2, f_col3, f_col4 = st.columns([1.5, 1.5, 2.0, 2.0])
-            all_subjects = sorted(list(comp_df["과목"].dropna().unique()))
-            with f_col1:
-                subj_choice = st.selectbox("과목(영역) 필터:", options=["전체"] + all_subjects, key="tab1_filter_subj")
-            with f_col2:
-                status_choice = st.selectbox(
-                    "변동 상태 필터:",
-                    options=["전체", "🔺 증가", "🔻 감소", "➖ 유지", "🆕 당월 신규개설", "⚪ 당월 미개설(종강)"],
-                    key="tab1_filter_status",
-                )
-            with f_col3:
-                search_kw = st.text_input("🔍 강사명 검색:", placeholder="강사명(예: 이지원, 지인해)", key="tab1_search_inst")
-            with f_col4:
-                sort_choice = st.selectbox(
-                    "정렬 기준:",
-                    options=[
-                        f"[B] {short_b} 결제자수 많은 순",
-                        "결제자 증감(명) 많은 순",
-                        f"[B] {short_b} 총수강생 많은 순",
-                        "강좌수 많은 순",
-                        "강사명 가나다순",
-                    ],
-                    key="tab1_sort_choice",
-                )
-
-            filtered_df = comp_df.copy()
-            if subj_choice != "전체":
-                filtered_df = filtered_df[filtered_df["과목"] == subj_choice]
-            if status_choice != "전체":
-                filtered_df = filtered_df[filtered_df["변동 상태"] == status_choice]
-            if search_kw.strip():
-                filtered_df = filtered_df[
-                    filtered_df["강사명"].str.contains(search_kw.strip(), case=False, na=False)
-                    | filtered_df["과목(영역)"].str.contains(search_kw.strip(), case=False, na=False)
-                ]
-
-            if sort_choice == f"[B] {short_b} 결제자수 많은 순":
-                filtered_df = filtered_df.sort_values(by=f"[B] {short_b} 결제자수", ascending=False)
-            elif sort_choice == "결제자 증감(명) 많은 순":
-                filtered_df = filtered_df.sort_values(by="결제자_증감_정수", ascending=False)
-            elif sort_choice == f"[B] {short_b} 총수강생 많은 순":
-                filtered_df = filtered_df.sort_values(by=f"[B] {short_b} 총수강생", ascending=False)
-            elif sort_choice == "강좌수 많은 순":
-                filtered_df = filtered_df.sort_values(by=f"[B] {short_b} 강좌수", ascending=False)
-            elif sort_choice == "강사명 가나다순":
-                filtered_df = filtered_df.sort_values(by="강사명", ascending=True)
-
-            # 순위 재부여
-            filtered_df = filtered_df.reset_index(drop=True)
-            filtered_df["순위"] = filtered_df.index + 1
-
-            disp_cols = [
-                "순위",
-                "과목(영역)",
-                "강사명",
-                f"[A] {short_a} 강좌수",
-                f"[B] {short_b} 강좌수",
-                "강좌수 증감",
-                f"[A] {short_a} 결제자수",
-                f"[B] {short_b} 결제자수",
-                "결제자 증감(명)",
-                "결제자 증감률(%)",
-                f"[A] {short_a} 총수강생",
-                f"[B] {short_b} 총수강생",
-                "총수강생 증감(명)",
-                "[A] 결제율(%)",
-                "[B] 결제율(%)",
-                "결제율 증감(%p)",
-                "변동 상태",
-            ]
-            valid_disp_cols = [c for c in disp_cols if c in filtered_df.columns]
-
-            st.dataframe(
-                filtered_df[valid_disp_cols],
-                use_container_width=True,
-                column_config={
-                    "순위": st.column_config.NumberColumn("순위", format="%d위"),
-                    f"[A] {short_a} 결제자수": st.column_config.NumberColumn(f"[A] {short_a} 결제", format="%d명"),
-                    f"[B] {short_b} 결제자수": st.column_config.NumberColumn(f"[B] {short_b} 결제", format="%d명"),
-                    f"[A] {short_a} 총수강생": st.column_config.NumberColumn(f"[A] {short_a} 수강생", format="%d명"),
-                    f"[B] {short_b} 총수강생": st.column_config.NumberColumn(f"[B] {short_b} 수강생", format="%d명"),
-                },
-                hide_index=True,
-            )
-        else:
-            st.info("비교할 강사 데이터가 없습니다.")
-
-        st.markdown("---")
-        # -------------------------------------------------------------
-        # 3. 매월 20일 기준 연간 시계열 누적 피벗 테이블
-        # -------------------------------------------------------------
-        st.markdown("### 📊 3. 매월 20일 기준 연간 시계열 누적 피벗 테이블")
-        col_metric, _ = st.columns([3, 2])
-        with col_metric:
-            selected_metric = st.radio(
-                "조회할 누적 통계 지표 선택:",
-                options=["결제완료 인원", "총 수강생(가등록포함)", "유효 강좌수", "결제 매출액"],
-                horizontal=True,
-                key="snapshot_pivot_metric_radio",
-            )
-
-        pivot_df = build_snapshot_pivot_table(metric_label=selected_metric)
-        if pivot_df.empty:
-            st.info("💡 아직 저장된 매월 20일 기준 누적 데이터가 없습니다.")
-        else:
-            st.dataframe(
-                pivot_df,
-                use_container_width=True,
-                column_config={
-                    "순위": st.column_config.NumberColumn("순위", format="%d위"),
-                    "기간 누적 합계": st.column_config.NumberColumn("누적 합계", format="%d"),
-                    "매월 20일 평균": st.column_config.NumberColumn("월평균", format="%.1f"),
-                },
-                hide_index=True,
-            )
-
-        st.markdown("---")
-        # -------------------------------------------------------------
-        # 4. 강사별 개설 강좌 상세 드릴다운
-        # -------------------------------------------------------------
-        st.markdown("### 🔎 4. 강사별 개설 강좌 상세 드릴다운")
-        if active_rms_df is not None:
-            all_instructors = sorted(list(active_rms_df["강사"].dropna().unique()))
-            selected_drill_inst = st.selectbox("상세 조회할 강사를 선택하세요:", options=all_instructors, key="tab1_drill_inst")
-            if selected_drill_inst:
-                drill_df = active_rms_df[active_rms_df["강사"] == selected_drill_inst].copy()
-                show_cols = [
-                    "No",
-                    "강의상태",
-                    "강좌코드",
-                    "과목",
-                    "학년",
-                    "강좌명",
-                    "간결수업시간",
-                    "개강일_짧은표시",
-                    "종강일_짧은표시",
-                    "회차",
-                    "수강료",
-                    "가등록포함수강생수",
-                    "결제인원",
-                    "가등록(미결제)",
-                    "결제율(%)",
-                ]
-                valid_show_cols = [c for c in show_cols if c in drill_df.columns]
-                st.dataframe(
-                    drill_df[valid_show_cols].reset_index(drop=True),
-                    use_container_width=True,
-                    column_config={
-                        "수강료": st.column_config.NumberColumn("수강료", format="%d원"),
-                        "가등록포함수강생수": st.column_config.NumberColumn("가등록", format="%d명"),
-                        "결제인원": st.column_config.NumberColumn("결제완료", format="%d명"),
-                        "가등록(미결제)": st.column_config.NumberColumn("미결제", format="%d명"),
-                    },
-                    hide_index=True,
-                )
-
-# =========================================================================
-# Tab 2: 🔍 엑셀 vs PDF 강의계획서 정밀 검수
-# =========================================================================
-with tab2:
     if crosscheck_result is None or active_rms_df is None:
         st.info("💡 상단에서 **RMS 엑셀 파일**과 **강의계획서 PDF 파일**을 업로드하면 7대 항목 정밀 대조가 실행됩니다.")
     else:
@@ -1191,7 +1448,7 @@ with tab2:
                 f"아래 필터에서 **`🚨 [중대 오류] 수강료·회차 불일치만 모아보기`**를 클릭하면 해당 강좌만 즉시 모아볼 수 있습니다."
             )
 
-        k_col1, k_col2, k_col3, k_crit, k_col4, k_col5 = st.columns(6)
+        k_col1, k_col2, k_col3, k_crit, k_baza, k_col4, k_col5 = st.columns(7)
         if exclude_stopped:
             k_col1.metric("총 RMS 유효 강좌", f"{kpi.get('total_rms', 0)}건", delta=f"판매중지 {len(stopped_rms_df)}건 제외" if len(stopped_rms_df) > 0 else None, delta_color="inverse")
         else:
@@ -1208,6 +1465,18 @@ with tab2:
             help="학생 결제 및 수업 운영에 직결되는 수강료 및 개강/종강/진도표 회차 불일치 강좌 수입니다.",
         )
 
+        # 🔴 바자관 인정기준(3T/6T) 불일치 메트릭
+        baza_err_count = kpi.get("baza_error_count", 0)
+        if baza_err_count == 0 and not comp_df.empty and "바자관시수 비교" in comp_df.columns:
+            baza_err_count = int(comp_df["바자관시수 비교"].astype(str).str.startswith("🔴").sum())
+        k_baza.metric(
+            "🔴 바자관(3T·6T) 불일치",
+            f"{baza_err_count}건",
+            delta="확인 필요" if baza_err_count > 0 else "일치",
+            delta_color="inverse" if baza_err_count > 0 else "normal",
+            help="RMS 바자관 인정기준(3T, 6T 등)과 PDF 강의계획서 상단에 표기된 바자관 시수(3T, 6T 등) 불일치 건수입니다.",
+        )
+
         # 🚨 강좌명(대괄호 포함) 불일치 메트릭
         t_mismatch = kpi.get("title_mismatch_count", 0)
         t_bracket = kpi.get("title_bracket_mismatch_count", 0)
@@ -1220,42 +1489,73 @@ with tab2:
         )
         k_col5.metric("PDF 미수록 강좌", f"{kpi.get('missing_pdf_count', 0)}건", delta_color="inverse")
 
-        # 필터링 라디오
+        # 필터링 라디오 및 수업시간 필터
         filter_options = [
             "전체 강좌 보기 (판매중지 포함)",
             "🚨 [중대 오류] 수강료·회차 불일치만 모아보기",
+            "🔴 바자관 인정기준(3T·6T) 불일치만 보기",
             "🔴 전체 오류 발생 강좌만 보기",
             "🚨 강좌명(대괄호 포함) 불일치만 보기",
             "판매 중 강좌만 보기",
             "판매중지 강좌만 보기",
             "⚪ PDF 미수록 강좌만 보기",
         ]
-        filter_status = st.radio(
-            "표시할 강좌 필터:",
-            options=filter_options,
-            index=0,
-            horizontal=True,
-        )
+        col_rad, col_sched_filter = st.columns([3.8, 1.4])
+        with col_rad:
+            filter_status = st.radio(
+                "표시할 강좌 필터:",
+                options=filter_options,
+                index=0,
+                horizontal=True,
+            )
+        with col_sched_filter:
+            sched_filter_status = st.selectbox(
+                "⏱️ 수업시간 기준 필터:",
+                options=["전체", "3시간 수업", "3시간 30분 수업", "4시간 수업", "🔴 수업시간 불일치"],
+                index=0,
+                key="tab2_sched_filter",
+            )
 
         if not comp_df.empty:
             if filter_status == "🚨 [중대 오류] 수강료·회차 불일치만 모아보기":
                 disp_df = comp_df[
-                    comp_df.get("중대오류", pd.Series(dtype=str)).astype(str).str.contains("🚨")
-                    | comp_df["검수상태"].astype(str).str.contains("수강료|단가|회차")
-                    | comp_df["오류 상세 내역"].astype(str).str.contains("수강료|단가|회차")
+                    comp_df.get("중대오류", pd.Series(dtype=str)).astype(str).str.startswith("🚨")
+                ].copy()
+            elif filter_status == "🔴 바자관 인정기준(3T·6T) 불일치만 보기":
+                disp_df = comp_df[
+                    comp_df.get("바자관시수 비교", pd.Series(dtype=str)).astype(str).str.startswith("🔴")
                 ].copy()
             elif filter_status == "판매 중 강좌만 보기":
                 disp_df = comp_df[comp_df["강의상태"].astype(str).str.contains("판매 중|판매중") & ~comp_df["강의상태"].astype(str).str.contains("중지")].copy()
             elif filter_status == "판매중지 강좌만 보기":
                 disp_df = comp_df[comp_df["강의상태"].astype(str).str.contains("중지")].copy()
             elif filter_status == "🔴 전체 오류 발생 강좌만 보기":
-                disp_df = comp_df[comp_df["검수상태"].astype(str).str.contains("🔴|🟡|⚠️|불일치|오류|오타|모순")].copy()
+                disp_df = comp_df[comp_df["검수상태"].astype(str).str.startswith(("🔴", "🟡", "⚠️"))].copy()
             elif filter_status == "🚨 강좌명(대괄호 포함) 불일치만 보기":
                 disp_df = comp_df[comp_df["강좌명 일치여부"].astype(str).str.contains("불일치|차이")].copy()
             elif filter_status == "⚪ PDF 미수록 강좌만 보기":
                 disp_df = comp_df[comp_df["검수상태"].astype(str).str.contains("⚪|미수록")].copy()
             else:
                 disp_df = comp_df.copy()
+
+            if sched_filter_status == "3시간 수업":
+                disp_df = disp_df[
+                    disp_df["수업시간 비교"].astype(str).str.contains("3시간")
+                    & ~disp_df["수업시간 비교"].astype(str).str.contains("3시간 30분")
+                ].copy()
+            elif sched_filter_status == "3시간 30분 수업":
+                disp_df = disp_df[
+                    disp_df["수업시간 비교"].astype(str).str.contains("3시간 30분")
+                ].copy()
+            elif sched_filter_status == "4시간 수업":
+                disp_df = disp_df[
+                    disp_df["수업시간 비교"].astype(str).str.contains("4시간")
+                ].copy()
+            elif sched_filter_status == "🔴 수업시간 불일치":
+                disp_df = disp_df[
+                    disp_df["수업시간 비교"].astype(str).str.startswith("🔴")
+                    | disp_df.get("중대오류", pd.Series(dtype=str)).astype(str).str.contains("수업시간")
+                ].copy()
 
             # 시각적 구분: 강의상태 배지 표기
             if "강의상태" in disp_df.columns:
@@ -1267,9 +1567,7 @@ with tab2:
                 "검수상태",
                 "중대오류",
                 "No",
-                "강의상태",
                 "수강기호",
-                "강좌코드",
                 "과목",
                 "학년",
                 "강사명",
@@ -1277,105 +1575,158 @@ with tab2:
                 "RMS 강좌명",
                 "PDF 강좌명",
                 "PDF 페이지",
-                "RMS 수강료",
-                "PDF 수강료",
                 "RMS 개강~종강(회차)",
                 "PDF 개요 개강~종강(회차)",
                 "PDF 1월진도표(첫날~끝날/회차)",
+                "RMS 수업시간",
+                "PDF 수업시간",
                 "수업시간 비교",
+                "RMS 수강료",
+                "PDF 수강료",
+                "RMS 바자관",
+                "PDF 바자관",
                 "바자관시수 비교",
                 "오류 상세 내역",
                 "자동 생성된 수정 요청 사항 요약",
+                "강의상태",
+                "강좌코드",
             ]
             valid_view_cols = [c for c in view_cols if c in disp_df.columns]
 
-            st.caption(
-                "💡 **[RMS vs PDF 강의명 좌우 인접 대조 및 직접 편집]** "
-                "`강좌명 일치여부`, `RMS 강좌명`, `PDF 강좌명`이 나란히 배치되어 있어 앞단 대괄호(`[특강][언어,문학]` 등) 누락이나 본문 표기 불일치를 즉시 식별할 수 있습니다. "
-                "셀을 더블 클릭하여 오탈자나 강의명을 직접 수정할 수 있으며, 수정된 내용은 엑셀 다운로드에 즉시 반영됩니다."
-            )
+            col_legend, col_mode_sw = st.columns([3.8, 1.4])
+            with col_legend:
+                st.markdown(
+                    """
+                    <div style="font-size:0.84rem; display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:0.3rem;">
+                        <span style="background:#EAFAF1; color:#1E8449; font-weight:bold; padding:3px 8px; border-radius:4px; border:1px solid #a9dfbf;">🟢 이상없음 (정상)</span>
+                        <span style="background:#FEF9E7; color:#9A7D0A; font-weight:bold; padding:3px 8px; border-radius:4px; border:1px solid #F9E79F;">🟡 문구오류 (문구·대괄호 차이)</span>
+                        <span style="background:#FADBD8; color:#78281F; font-weight:bold; padding:3px 8px; border-radius:4px; border:1px solid #F1948A;">🔴 중대한 오류 (수강료·회차·일정·시간)</span>
+                        <span style="background:#F2F4F4; color:#5D6D7E; font-weight:bold; padding:3px 8px; border-radius:4px; border:1px solid #d5d8dc;">⚪ PDF 미수록</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            with col_mode_sw:
+                is_edit_mode = st.toggle("✏️ 셀 직접 편집 모드", value=False, key="tab2_cell_edit_mode")
 
-            disabled_cols = [
-                c for c in valid_view_cols
-                if c not in ("RMS 강좌명", "PDF 강좌명", "자동 생성된 수정 요청 사항 요약")
-            ]
+            if not is_edit_mode:
+                if disp_df.empty:
+                    st.info("선택한 필터에 해당하는 강좌가 없습니다.")
+                else:
+                    styled_disp_df = style_comparison_dataframe(disp_df[valid_view_cols].reset_index(drop=True))
+                    st.dataframe(
+                        styled_disp_df,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            "중대오류": st.column_config.TextColumn(
+                                "🚨 중대오류",
+                                help="수강료 또는 회차 불일치 등 결제 및 운영에 치명적인 오류",
+                            ),
+                            "수강기호": st.column_config.TextColumn(
+                                "수강기호",
+                                help="RMS 엑셀에 등록된 강좌 고유 수강기호입니다.",
+                            ),
+                            "RMS 수강료": st.column_config.NumberColumn(
+                                "RMS 수강료",
+                                format="%d원",
+                            ),
+                            "PDF 수강료": st.column_config.NumberColumn(
+                                "PDF 수강료",
+                                format="%d원",
+                            ),
+                            "강좌명 일치여부": st.column_config.TextColumn(
+                                "강좌명(대괄호) 일치여부",
+                            ),
+                        },
+                    )
+            else:
+                st.caption(
+                    "💡 **[RMS vs PDF 강의명 좌우 인접 대조 및 직접 편집]** "
+                    "셀을 더블 클릭하여 오탈자나 강의명을 직접 수정할 수 있으며, 수정된 내용은 엑셀 다운로드에 즉시 반영됩니다."
+                )
 
-            edited_df = st.data_editor(
-                disp_df[valid_view_cols],
-                use_container_width=True,
-                hide_index=True,
-                disabled=disabled_cols,
-                column_config={
-                    "중대오류": st.column_config.TextColumn(
-                        "🚨 중대오류",
-                        help="수강료 또는 회차 불일치 등 결제 및 운영에 치명적인 오류",
-                    ),
-                    "수강기호": st.column_config.TextColumn(
-                        "수강기호",
-                        help="RMS 엑셀에 등록된 강좌 고유 수강기호입니다.",
-                    ),
-                    "RMS 수강료": st.column_config.NumberColumn(
-                        "RMS 수강료",
-                        format="%d원",
-                        help="RMS 시스템 등록 수강료",
-                    ),
-                    "PDF 수강료": st.column_config.NumberColumn(
-                        "PDF 수강료",
-                        format="%d원",
-                        help="강의계획서 PDF 기재 수강료",
-                    ),
-                    "강좌명 일치여부": st.column_config.TextColumn(
-                        "강좌명(대괄호) 일치여부",
-                        help="RMS와 PDF 강좌명의 앞단 대괄호([특강], [과목] 등) 및 본문 문구 완전 일치 여부",
-                    ),
-                    "RMS 강좌명": st.column_config.TextColumn(
-                        "RMS 강의명 ✏️",
-                        help="RMS 등록 강좌명입니다. 더블 클릭하여 직접 수정할 수 있습니다.",
-                    ),
-                    "PDF 강좌명": st.column_config.TextColumn(
-                        "PDF 강의명 ✏️",
-                        help="PDF 수록 강좌명입니다. 더블 클릭하여 직접 수정할 수 있습니다.",
-                    ),
-                    "강의상태": st.column_config.TextColumn(
-                        "강의상태",
-                        help="판매 중 / 판매중지 상태",
-                    ),
-                },
-                key="tab2_comparison_data_editor",
-            )
+                disabled_cols = [
+                    c for c in valid_view_cols
+                    if c not in ("RMS 강좌명", "PDF 강좌명", "자동 생성된 수정 요청 사항 요약")
+                ]
 
-            # 사용자가 표에서 직접 수정한 강의명을 원본 comparison_df에 즉시 동기화
-            if edited_df is not None and not edited_df.empty:
-                has_updates = False
-                for _, e_row in edited_df.iterrows():
-                    e_code = e_row.get("강좌코드")
-                    e_no = e_row.get("No")
-                    e_rms_t = e_row.get("RMS 강좌명")
-                    e_pdf_t = e_row.get("PDF 강좌명")
-                    e_fix_t = e_row.get("자동 생성된 수정 요청 사항 요약")
+                edited_df = st.data_editor(
+                    disp_df[valid_view_cols],
+                    use_container_width=True,
+                    hide_index=True,
+                    disabled=disabled_cols,
+                    column_config={
+                        "중대오류": st.column_config.TextColumn(
+                            "🚨 중대오류",
+                            help="수강료 또는 회차 불일치 등 결제 및 운영에 치명적인 오류",
+                        ),
+                        "수강기호": st.column_config.TextColumn(
+                            "수강기호",
+                            help="RMS 엑셀에 등록된 강좌 고유 수강기호입니다.",
+                        ),
+                        "RMS 수강료": st.column_config.NumberColumn(
+                            "RMS 수강료",
+                            format="%d원",
+                            help="RMS 시스템 등록 수강료",
+                        ),
+                        "PDF 수강료": st.column_config.NumberColumn(
+                            "PDF 수강료",
+                            format="%d원",
+                            help="강의계획서 PDF 기재 수강료",
+                        ),
+                        "강좌명 일치여부": st.column_config.TextColumn(
+                            "강좌명(대괄호) 일치여부",
+                            help="RMS와 PDF 강좌명의 앞단 대괄호([특강], [과목] 등) 및 본문 문구 완전 일치 여부",
+                        ),
+                        "RMS 강좌명": st.column_config.TextColumn(
+                            "RMS 강의명 ✏️",
+                            help="RMS 등록 강좌명입니다. 더블 클릭하여 직접 수정할 수 있습니다.",
+                        ),
+                        "PDF 강좌명": st.column_config.TextColumn(
+                            "PDF 강의명 ✏️",
+                            help="PDF 수록 강좌명입니다. 더블 클릭하여 직접 수정할 수 있습니다.",
+                        ),
+                        "강의상태": st.column_config.TextColumn(
+                            "강의상태",
+                            help="판매 중 / 판매중지 상태",
+                        ),
+                    },
+                    key="tab2_comparison_data_editor",
+                )
 
-                    mask = None
-                    if e_code and e_code in comp_df["강좌코드"].values:
-                        mask = comp_df["강좌코드"] == e_code
-                    elif e_no and e_no in comp_df["No"].values:
-                        mask = comp_df["No"] == e_no
+                # 사용자가 표에서 직접 수정한 강의명을 원본 comparison_df에 즉시 동기화
+                if edited_df is not None and not edited_df.empty:
+                    has_updates = False
+                    for _, e_row in edited_df.iterrows():
+                        e_code = e_row.get("강좌코드")
+                        e_no = e_row.get("No")
+                        e_rms_t = e_row.get("RMS 강좌명")
+                        e_pdf_t = e_row.get("PDF 강좌명")
+                        e_fix_t = e_row.get("자동 생성된 수정 요청 사항 요약")
 
-                    if mask is not None and mask.any():
-                        old_rms = comp_df.loc[mask, "RMS 강좌명"].iloc[0]
-                        old_pdf = comp_df.loc[mask, "PDF 강좌명"].iloc[0]
-                        if old_rms != e_rms_t or old_pdf != e_pdf_t:
-                            comp_df.loc[mask, "RMS 강좌명"] = e_rms_t
-                            comp_df.loc[mask, "PDF 강좌명"] = e_pdf_t
-                            from core.matcher import verify_course_title_match
-                            t_v = verify_course_title_match(str(e_rms_t or ""), str(e_pdf_t or ""))
-                            comp_df.loc[mask, "강좌명 일치여부"] = t_v.get("status", "⚪ 미확인")
-                            if e_fix_t is not None:
-                                comp_df.loc[mask, "자동 생성된 수정 요청 사항 요약"] = e_fix_t
-                            has_updates = True
+                        mask = None
+                        if e_code and e_code in comp_df["강좌코드"].values:
+                            mask = comp_df["강좌코드"] == e_code
+                        elif e_no and e_no in comp_df["No"].values:
+                            mask = comp_df["No"] == e_no
 
-                if has_updates:
-                    crosscheck_result["comparison_df"] = comp_df
-                    st.session_state["crosscheck_result"] = crosscheck_result
+                        if mask is not None and mask.any():
+                            old_rms = comp_df.loc[mask, "RMS 강좌명"].iloc[0]
+                            old_pdf = comp_df.loc[mask, "PDF 강좌명"].iloc[0]
+                            if old_rms != e_rms_t or old_pdf != e_pdf_t:
+                                comp_df.loc[mask, "RMS 강좌명"] = e_rms_t
+                                comp_df.loc[mask, "PDF 강좌명"] = e_pdf_t
+                                from core.matcher import verify_course_title_match
+                                t_v = verify_course_title_match(str(e_rms_t or ""), str(e_pdf_t or ""))
+                                comp_df.loc[mask, "강좌명 일치여부"] = t_v.get("status", "⚪ 미확인")
+                                if e_fix_t is not None:
+                                    comp_df.loc[mask, "자동 생성된 수정 요청 사항 요약"] = e_fix_t
+                                has_updates = True
+
+                    if has_updates:
+                        crosscheck_result["comparison_df"] = comp_df
+                        st.session_state["crosscheck_result"] = crosscheck_result
 
             # 디자인팀 및 강사용 수정 요청 안내문 자동 생성
             st.markdown("---")
@@ -1388,9 +1739,9 @@ with tab2:
                     st.info("수정이 필요한 오류 강좌가 없습니다.")
 
 # =========================================================================
-# Tab 3: ✍️ 맞춤법 검사 & 긴 문장 축약 / AI 강의명 제안
+# Tab 4: ✍️ 맞춤법 검사 & 긴 문장 축약 / AI 강의명 제안
 # =========================================================================
-with tab3:
+with tab4:
     subtab_text, subtab_ai = st.tabs(
         [
             "📝 서브탭 A: 맞춤법·오탈자 검사 & 긴 문장 축약",
@@ -1767,9 +2118,9 @@ with tab3:
                         st.rerun()
 
 # =========================================================================
-# Tab 4: 💾 누적 DB 백업/관리 & 제외 강좌 확인
+# Tab 5: 💾 제외 강좌 확인 및 설정
 # =========================================================================
-with tab4:
+with tab5:
     # -------------------------------------------------------------
     # 섹션 1: 판매중지로 제외된 강좌 전체 목록
     # -------------------------------------------------------------
@@ -1806,68 +2157,891 @@ with tab4:
 
     st.markdown("---")
     # -------------------------------------------------------------
-    # 섹션 2: 누적 DB 백업 및 복원 관리
+    # 섹션 2: 강사명 정규화 매핑 사전 설정
     # -------------------------------------------------------------
-    st.markdown("### 💾 2. 월별 누적 수강생 DB 백업 및 복원")
-    col_bk_dn, col_bk_up = st.columns(2)
-
-    with col_bk_dn:
-        st.markdown("#### 📥 누적 DB 백업 파일 다운로드")
-        st.caption("클라우드 재시작 시에도 데이터를 안전하게 보존하기 위해 누적 DB를 엑셀 백업본으로 저장하세요.")
-        backup_excel = export_enrollment_backup_excel()
-        st.download_button(
-            label="📥 **누적 DB 백업 엑셀(.xlsx) 다운로드**",
-            data=backup_excel,
-            file_name=f"러셀대치_월별수강생누적DB_백업_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-        )
-
-    with col_bk_up:
-        st.markdown("#### 📂 백업 파일로부터 복원하기")
-        uploaded_backup = st.file_uploader(
-            "백업 파일(.xlsx 또는 .json) 업로드:",
-            type=["xlsx", "json"],
-            key="uploader_backup_file",
-        )
-        if uploaded_backup:
-            ok, msg, restored_cnt = import_enrollment_backup(uploaded_backup)
-            if ok:
-                st.success(f"🎉 {msg}")
-            else:
-                st.error(f"❌ {msg}")
-
-    # 현재 DB에 저장된 매월 20일 스냅샷 목록 조회 및 삭제 기능
-    st.markdown("---")
-    st.markdown("#### 🗄️ 현재 등록된 매월 20일 기준 스냅샷 목록")
-    db_snaps = get_available_snapshots()
-    if db_snaps:
-        disp_snap_labels = [f"{format_snapshot_label(k)} ({k})" for k in db_snaps]
-        st.write(f"현재 등록된 스냅샷: **{', '.join(disp_snap_labels)}** (총 {len(db_snaps)}개 시점)")
-        col_del_m, col_del_btn = st.columns([3, 1])
-        with col_del_m:
-            del_target_idx = st.selectbox(
-                "삭제할 스냅샷을 선택하세요:",
-                options=range(len(db_snaps)),
-                format_func=lambda i: f"{format_snapshot_label(db_snaps[i])} [{db_snaps[i]}]",
-                key="tab4_del_snap_target",
-            )
-        with col_del_btn:
-            st.write("")
-            st.write("")
-            if st.button("🗑️ 해당 스냅샷 데이터 삭제", use_container_width=True):
-                target_to_del = db_snaps[del_target_idx]
-                if delete_snapshot_data(target_to_del):
-                    st.success(f"'{format_snapshot_label(target_to_del)}' 스냅샷 데이터가 삭제되었습니다.")
-                    st.rerun()
-    else:
-        st.info("등록된 매월 20일 기준 스냅샷 데이터가 없습니다.")
-
-    st.markdown("---")
-    # -------------------------------------------------------------
-    # 섹션 3: 강사명 정규화 매핑 사전 설정
-    # -------------------------------------------------------------
-    st.markdown("### 🏷️ 3. 강사명 정규화 및 매핑 사전 관리")
+    st.markdown("### 🏷️ 2. 강사명 정규화 및 매핑 사전 관리")
     st.caption("PDF 상의 표기(예: '박소현')와 RMS 상의 등록명(예: '박소현(리아)')이 다른 경우 매핑 규칙을 추가하세요.")
     mappings = mapper.mappings
     st.dataframe(pd.DataFrame(mappings), use_container_width=True, hide_index=True)
+
+# =========================================================================
+# Tab 2: 🖨️ 강의계획서 개별/일괄 출력 (정규 우선 + 요일·시간 빠른 순 + 복사기 스테이플 최적화)
+# =========================================================================
+with tab2:
+    st.markdown(
+        f"### 🖨️ 강의계획서 PDF 개별/일괄 출력 (정규 우선 정렬 · 복사기 스테이플 최적화) "
+        f"<span style='background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-size:0.8rem; font-weight:700; padding:3px 9px; border-radius:6px; vertical-align:middle; margin-left:6px;'>🚀 {APP_VERSION} ({BUILD_DATE} 업데이트)</span>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        f"**[{APP_VERSION} 업데이트 ({BUILD_DATE})]** ① 수강기호 `'노출용'` 강좌 및 동일 강사 중복 페이지 원천 제외 · "
+        "② 동일 강사 다수업 **`[1순위: 정규(요일·시간 빠른 순) ➔ 2순위: 특강(요일·시간 빠른 순)]`** 자동 정렬 · "
+        "③ 교무실 복사기 양면 인쇄 및 **강사별 스테이플(홀수 묶음 뒤 백지 자동 삽입 & 스테이플 전용 ZIP)** 최적화"
+    )
+
+    print_pdf_bytes = active_pdf_bytes or st.session_state.get("active_pdf_bytes") or st.session_state.get("raw_pdf_bytes")
+    if not print_pdf_bytes:
+        st.info("💡 상단에서 **강의계획서 PDF 파일**을 업로드하면 학년·과목·강사·수강기호별 다매수 PDF 출력이 활성화됩니다.")
+    else:
+        # RMS 원본 수업시간 보조 조회 맵 구성
+        rms_sched_by_code: Dict[str, str] = {}
+        if active_rms_df is not None and not active_rms_df.empty:
+            for _, r_item in active_rms_df.iterrows():
+                c_code = str(r_item.get("강좌코드", "") or "").strip()
+                c_sched = str(
+                    r_item.get("간결수업시간", "")
+                    or r_item.get("표준수업시간", "")
+                    or r_item.get("수업시간", "")
+                    or ""
+                ).strip()
+                if c_code and c_sched:
+                    rms_sched_by_code[c_code] = c_sched
+
+        # 출력 대상 원본 강좌 목록 수집
+        raw_printable_rows: List[Dict[str, Any]] = []
+        if crosscheck_result is not None and not crosscheck_result.get("comparison_df", pd.DataFrame()).empty:
+            c_df = crosscheck_result["comparison_df"]
+            for idx_r, row in c_df.iterrows():
+                p_range = str(row.get("PDF 페이지", "-")).strip()
+                if p_range and p_range not in ("-", "nan", "None") and parse_page_range_str(p_range):
+                    rms_title = str(row.get("RMS 강좌명", "") or "").strip()
+                    raw_grade = str(row.get("학년", "") or "").strip()
+                    disp_grade = raw_grade if raw_grade else normalize_grade_bucket("", rms_title)
+                    c_code = str(row.get("강좌코드", "") or "").strip()
+                    sched_val = (
+                        rms_sched_by_code.get(c_code, "")
+                        or str(row.get("수업시간 비교", "") or "").strip()
+                    )
+                    sym_val = str(row.get("수강기호", "-") or "-").strip()
+                    raw_printable_rows.append(
+                        {
+                            "_row_id": f"r_{idx_r}_{sym_val}_{p_range}",
+                            "수강기호": sym_val,
+                            "학년": disp_grade,
+                            "과목": str(row.get("과목", "") or "").strip(),
+                            "강사명": str(row.get("RMS_강사명", "") or row.get("강사명", "") or "").strip(),
+                            "RMS 강좌명": rms_title,
+                            "PDF 강좌명": str(row.get("PDF 강좌명", "") or "").strip(),
+                            "수업시간": sched_val,
+                            "PDF 페이지": p_range,
+                        }
+                    )
+        elif syllabus_pdf_df is not None and not syllabus_pdf_df.empty:
+            for idx_p, row in syllabus_pdf_df.iterrows():
+                p_range = str(row.get("페이지_범위", "-")).strip()
+                if p_range and p_range not in ("-", "nan", "None") and parse_page_range_str(p_range):
+                    pdf_title = str(row.get("강좌명", "") or "").strip()
+                    raw_grade = str(row.get("대상학년", "") or "").strip()
+                    disp_grade = raw_grade if raw_grade else normalize_grade_bucket("", pdf_title)
+                    sched_val = str(
+                        row.get("간결수업시간", "")
+                        or row.get("표준수업시간", "")
+                        or row.get("수업시간_원본", "")
+                        or ""
+                    ).strip()
+                    raw_printable_rows.append(
+                        {
+                            "_row_id": f"p_{idx_p}_{p_range}",
+                            "수강기호": "-",
+                            "학년": disp_grade,
+                            "과목": str(row.get("과목", "") or "").strip(),
+                            "강사명": str(row.get("강사명", "") or "").strip(),
+                            "RMS 강좌명": pdf_title,
+                            "PDF 강좌명": pdf_title,
+                            "수업시간": sched_val,
+                            "PDF 페이지": p_range,
+                        }
+                    )
+
+        # 수강기호 '노출용' 제외 여부 (하단 체크박스와 연동, 기본값 False = 원천 제외)
+        include_exposure_flag = bool(st.session_state.get("tab5_include_exposure", False))
+        printable_rows, prep_stats = prepare_and_sort_printable_courses(
+            raw_printable_rows,
+            include_exposure=include_exposure_flag,
+            deduplicate_same_pages=(not include_exposure_flag),
+        )
+
+        if not printable_rows:
+            st.warning("⚠️ 매칭된 PDF 페이지 정보가 있는 출력 대상 강좌가 없습니다. RMS 엑셀 및 PDF 파일을 확인해 주세요.")
+            st.checkbox(
+                "'노출용' 수강기호 강좌도 목록에 표시 (기본: 제외됨)",
+                value=False,
+                key="tab5_include_exposure",
+            )
+        else:
+            print_df = pd.DataFrame(printable_rows)
+
+            # 데이터셋 변경 시 선택 상태 안전 초기화
+            rms_hash_val = st.session_state.get("rms_file_hash", "none")
+            pdf_hash_val = st.session_state.get("pdf_files_hash", "none")
+            data_sig = f"{rms_hash_val}_{pdf_hash_val}_{len(print_df)}_{include_exposure_flag}"
+            if st.session_state.get("tab5_data_sig") != data_sig:
+                st.session_state["tab5_data_sig"] = data_sig
+                st.session_state["tab5_selected_ids"] = set()
+                st.session_state["tab5_editor_seed_ids"] = set()
+                st.session_state["tab5_prev_filters"] = None
+                st.session_state["tab5_editor_ver"] = 0
+                st.session_state["tab5_show_preview"] = False
+                st.session_state["tab5_auto_print"] = False
+
+            if "tab5_selected_ids" not in st.session_state:
+                st.session_state["tab5_selected_ids"] = set()
+            if "tab5_editor_seed_ids" not in st.session_state:
+                st.session_state["tab5_editor_seed_ids"] = set(st.session_state["tab5_selected_ids"])
+            if "tab5_editor_ver" not in st.session_state:
+                st.session_state["tab5_editor_ver"] = 0
+
+            # 강사별 묶음 페이지 수 및 순번 사전 계산
+            inst_page_map: Dict[str, Set[int]] = {}
+            inst_order_list: List[str] = []
+            for r in printable_rows:
+                inst_name = str(r.get("강사명", "") or "미지정").strip()
+                if inst_name not in inst_page_map:
+                    inst_page_map[inst_name] = set()
+                    inst_order_list.append(inst_name)
+                p_indices = parse_page_range_str(str(r.get("PDF 페이지", "")))
+                inst_page_map[inst_name].update(p_indices)
+
+            prevent_duplex_val = st.session_state.get("tab5_duplex_blank", True)
+            for r in printable_rows:
+                inst_name = str(r.get("강사명", "") or "미지정").strip()
+                seq_idx = inst_order_list.index(inst_name) + 1 if inst_name in inst_order_list else 1
+                r["강사 묶음 순번"] = f"묶음 #{seq_idx:02d} ({inst_name}T)"
+                raw_p_cnt = len(inst_page_map.get(inst_name, set()))
+                if prevent_duplex_val and raw_p_cnt % 2 == 1:
+                    r["묶음 총페이지(스테이플 단위)"] = f"{raw_p_cnt}p (양면시 {raw_p_cnt+1}p)"
+                else:
+                    r["묶음 총페이지(스테이플 단위)"] = f"{raw_p_cnt}p"
+
+                c_type_raw = str(r.get("강좌구분(정규/특강)", ""))
+                r["구분(🟢정규 / 🔵특강)"] = "🟢 정규" if "정규" in c_type_raw else "🔵 특강"
+
+                inst_internal = r.get("_inst_internal_order")
+                if inst_internal:
+                    inst_total = sum(1 for x in printable_rows if x.get("강사명") == inst_name)
+                    r["인쇄순서(강사내)"] = f"{inst_internal}/{inst_total}순위" if inst_total > 1 else "단독 1순위"
+                else:
+                    r["인쇄순서(강사내)"] = r.get("인쇄순서", "1순위")
+
+                r["요일·시간"] = str(r.get("요일·시간 정렬기준", "") or r.get("수업시간", "") or "-")
+
+            print_df = pd.DataFrame(printable_rows)
+
+            # -------------------------------------------------------------
+            # [Step 1] 원클릭 필터 & 빠른 검색 바 (상단 통합 박스)
+            # -------------------------------------------------------------
+            st.markdown("#### 🔍 Step 1. 원클릭 필터 & 빠른 검색 바")
+            with st.container(border=True):
+                col_f_grade, col_f_subj, col_f_search, col_f_btn = st.columns([1.1, 1.45, 1.3, 0.9])
+                with col_f_grade:
+                    st.markdown("**🎓 학년 빠른 선택**")
+                    sel_grades = st.pills(
+                        "학년 선택",
+                        options=["전체", "고1", "고2", "고3·N수"],
+                        selection_mode="multi",
+                        default=["전체"],
+                        key="tab5_pills_grade",
+                        label_visibility="collapsed",
+                    )
+                with col_f_subj:
+                    st.markdown("**📚 과목 빠른 선택**")
+                    sel_subjects = st.pills(
+                        "과목 선택",
+                        options=["전체", "국어", "수학", "영어", "사탐/통사", "과탐/통과", "논술"],
+                        selection_mode="multi",
+                        default=["전체"],
+                        key="tab5_pills_subject",
+                        label_visibility="collapsed",
+                    )
+                with col_f_search:
+                    st.markdown("**🔎 강사명 / 수강기호 검색**")
+                    sym_search_kw = st.text_input(
+                        "강사명/수강기호 검색",
+                        placeholder="🔎 강사명 또는 수강기호 입력...",
+                        key="tab5_sym_search_kw",
+                        label_visibility="collapsed",
+                    ).strip()
+                with col_f_btn:
+                    st.markdown("**원클릭 선택**")
+                    col_b1, col_b2 = st.columns(2)
+                    with col_b1:
+                        btn_select_all = st.button("✅ 전체", key="tab5_btn_select_all", use_container_width=True, help="현재 필터링된 모든 강좌 선택")
+                    with col_b2:
+                        btn_clear_all = st.button("❎ 해제", key="tab5_btn_clear_all", use_container_width=True, help="모든 강좌 선택 해제")
+
+            # 필터 적용
+            mask = pd.Series([True] * len(print_df), index=print_df.index)
+            if sel_grades and "전체" not in sel_grades:
+                mask &= print_df.apply(
+                    lambda r: match_grade_filter(r["학년"], r["RMS 강좌명"], sel_grades),
+                    axis=1,
+                )
+            if sel_subjects and "전체" not in sel_subjects:
+                expanded_sel_subjects: List[str] = []
+                for s in sel_subjects:
+                    if s == "사탐/통사":
+                        expanded_sel_subjects.extend(["사회", "사회탐구", "통합사회", "한국사", "사탐"])
+                    elif s == "과탐/통과":
+                        expanded_sel_subjects.extend(["과학", "과학탐구", "통합과학", "물리", "화학", "생명", "지구", "과탐"])
+                    else:
+                        expanded_sel_subjects.append(s)
+                mask &= print_df["과목"].apply(
+                    lambda s: match_subject_filter(s, expanded_sel_subjects)
+                )
+            if sym_search_kw:
+                mask &= (
+                    print_df["수강기호"].str.contains(sym_search_kw, case=False, na=False)
+                    | print_df["RMS 강좌명"].str.contains(sym_search_kw, case=False, na=False)
+                    | print_df["강사명"].str.contains(sym_search_kw, case=False, na=False)
+                )
+
+            filtered_print_df = print_df[mask].reset_index(drop=True)
+
+            cur_filters = (
+                tuple(sel_grades or ()),
+                tuple(sel_subjects or ()),
+                sym_search_kw,
+            )
+            prev_filters = st.session_state.get("tab5_prev_filters")
+            if prev_filters is None:
+                st.session_state["tab5_prev_filters"] = cur_filters
+            elif cur_filters != prev_filters:
+                st.session_state["tab5_prev_filters"] = cur_filters
+                if any(cur_filters) and (
+                    ("전체" not in (sel_grades or ()))
+                    or ("전체" not in (sel_subjects or ()))
+                    or sym_search_kw
+                ):
+                    st.session_state["tab5_selected_ids"] = set(filtered_print_df["_row_id"].tolist())
+                else:
+                    st.session_state["tab5_selected_ids"] = set()
+                st.session_state["tab5_editor_seed_ids"] = set(st.session_state["tab5_selected_ids"])
+                st.session_state["tab5_editor_ver"] += 1
+                st.session_state["tab5_show_preview"] = False
+
+            if btn_select_all:
+                st.session_state["tab5_selected_ids"].update(filtered_print_df["_row_id"].tolist())
+                st.session_state["tab5_editor_seed_ids"] = set(st.session_state["tab5_selected_ids"])
+                st.session_state["tab5_editor_ver"] += 1
+                st.session_state["tab5_show_preview"] = False
+
+            if btn_clear_all:
+                st.session_state["tab5_selected_ids"].clear()
+                st.session_state["tab5_editor_seed_ids"] = set()
+                st.session_state["tab5_editor_ver"] += 1
+                st.session_state["tab5_show_preview"] = False
+
+            # -------------------------------------------------------------
+            # [Step 2] 출력 옵션 & 실행 컨트롤 바 (눈에 확 띄는 상단 배치)
+            # -------------------------------------------------------------
+            st.markdown("#### ⚙️ Step 2. 출력 옵션 & 실행 컨트롤 바")
+            selected_ids_set = st.session_state.get("tab5_selected_ids", set())
+            selected_courses = [r for r in printable_rows if r["_row_id"] in selected_ids_set]
+            n_sel_courses = len(selected_courses)
+            n_reg = sum(1 for c in selected_courses if "정규" in str(c.get("구분(🟢정규 / 🔵특강)", c.get("강좌구분(정규/특강)", ""))))
+            n_spec = n_sel_courses - n_reg
+            n_insts = len({c.get("강사명") for c in selected_courses if c.get("강사명")})
+
+            with st.container(border=True):
+                col_opt_left, col_opt_mid, col_opt_right = st.columns([1.15, 1.55, 1.4])
+                with col_opt_left:
+                    st.markdown("**⚙️ 인쇄 설정**")
+                    print_copies = int(
+                        st.number_input(
+                            "🔢 출력 부수 (각 N부씩)",
+                            min_value=1,
+                            max_value=100,
+                            value=1,
+                            step=1,
+                            key="tab5_print_copies",
+                            help="각 강사의 강의계획서 묶음(정규→특강 정렬 완료본)을 지정한 부수(N부)만큼 반복 출력합니다.",
+                        )
+                    )
+                    prevent_duplex_overlap = st.checkbox(
+                        "📎 복사기 양면·스테이플 최적화 (홀수 뒤 백지 추가)",
+                        value=True,
+                        key="tab5_duplex_blank",
+                        help="동일 강사의 총 페이지 수가 홀수일 때 맨 뒤에 백지를 1장 자동 추가하여 다음 강사 강좌가 뒷면에 인쇄되지 않게 방지합니다.",
+                    )
+                    collate_choice = st.radio(
+                        "📑 정렬 방식",
+                        options=[
+                            "강사 묶음별 연속 반복 [[강사A]×N ➔ [강사B]×N]",
+                            "전체 세트별 반복 [(A+B)×1세트 ➔ 2세트]",
+                        ],
+                        index=0,
+                        key="tab5_collate_mode",
+                        label_visibility="collapsed",
+                    )
+                    collate_mode = "per_set" if collate_choice.startswith("전체") else "per_instructor"
+
+                with col_opt_mid:
+                    if n_sel_courses > 0:
+                        printable_cnt, total_out_pages = calculate_merged_pdf_stats(
+                            print_pdf_bytes,
+                            selected_courses,
+                            copies=print_copies,
+                            prevent_duplex_overlap=prevent_duplex_overlap,
+                            include_exposure=include_exposure_flag,
+                        )
+                        duplex_text = " (양면 백지 최적화 적용)" if prevent_duplex_overlap else ""
+                        st.markdown(
+                            f"""
+                            <div style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #ffffff; padding: 14px 18px; border-radius: 10px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-top: 4px;">
+                                <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.9;">실시간 인쇄 현황 요약</div>
+                                <div style="font-size: 1.15rem; font-weight: 800; margin: 4px 0;">
+                                    선택 강사 <span style="color:#fde047;">{n_insts}명</span> | 강좌 <span style="color:#fde047;">{n_sel_courses}건</span> (정규 {n_reg} / 특강 {n_spec})
+                                </div>
+                                <div style="font-size: 0.95rem; font-weight: 600; opacity: 0.95;">
+                                    각 {print_copies}부 ➔ <span style="color:#fca5a5; font-size:1.15rem; font-weight:800;">총 {total_out_pages}페이지</span> 출력 예정{duplex_text}
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        printable_cnt, total_out_pages = 0, 0
+                        st.markdown(
+                            """
+                            <div style="background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 22px 18px; text-align: center; color: #64748b; font-size: 0.95rem; font-weight: 600; margin-top: 4px;">
+                                👈 출력할 강좌를 선택해 주세요<br>
+                                <span style="font-size: 0.82rem; font-weight: 400; color: #94a3b8;">(상단 전체 버튼 또는 하단 표 체크박스)</span>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+
+                with col_opt_right:
+                    if n_sel_courses > 0:
+                        sel_sig = "|".join(c["_row_id"] for c in selected_courses)
+                        merged_cache_key = f"{pdf_files_hash}|{sel_sig}|{print_copies}|{collate_mode}|{prevent_duplex_overlap}|{include_exposure_flag}"
+                        merged_pdf_bytes = build_merged_pdf_cached(
+                            print_pdf_bytes,
+                            selected_courses,
+                            cache_key=merged_cache_key,
+                            copies=print_copies,
+                            collate_mode=collate_mode,
+                            prevent_duplex_overlap=prevent_duplex_overlap,
+                            include_exposure=include_exposure_flag,
+                        )
+                        zip_repeat_in_file = st.checkbox(
+                            "ZIP 내 파일에도 N부 수록",
+                            value=False,
+                            key="tab5_zip_repeat_copies",
+                            help="체크 시 강사별 개별 묶음 PDF 파일(.zip) 내부에도 지정한 N부만큼 페이지를 반복 생성합니다.",
+                        )
+                        zip_cache_key = f"{pdf_files_hash}|{sel_sig}|{print_copies}|{zip_repeat_in_file}|{prevent_duplex_overlap}|{include_exposure_flag}"
+                        zip_pdfs_bytes = build_individual_zip_cached(
+                            print_pdf_bytes,
+                            selected_courses,
+                            cache_key=zip_cache_key,
+                            copies=print_copies,
+                            repeat_in_file=zip_repeat_in_file,
+                            prevent_duplex_overlap=prevent_duplex_overlap,
+                            include_exposure=include_exposure_flag,
+                        )
+
+                        now_tag = datetime.now().strftime("%m%d_%H%M")
+                        first_inst = selected_courses[0].get("강사명", "선택강좌")
+                        file_tag = first_inst if len({c.get("강사명") for c in selected_courses}) == 1 else f"강사{n_insts}명묶음_{len(selected_courses)}강좌"
+
+                        btn_preview_print = st.button(
+                            "🖨️ 화면 미리보기 & 바로 인쇄",
+                            use_container_width=True,
+                            key="tab5_btn_preview_print",
+                            help="강사 묶음(정규→특강) × N부 순서로 브라우저 인쇄 창을 바로 띄웁니다.",
+                        )
+                        if btn_preview_print:
+                            st.session_state["tab5_show_preview"] = True
+                            st.session_state["tab5_auto_print"] = True
+
+                        st.download_button(
+                            label="📎 복사기 스테이플용 강사별 PDF (.zip)",
+                            data=zip_pdfs_bytes,
+                            file_name=f"러셀대치_강사별스테이플묶음_{file_tag}_{now_tag}.zip",
+                            mime="application/zip",
+                            type="primary",
+                            use_container_width=True,
+                            key="tab5_btn_download_split_zip",
+                            help="복합기/아크로뱃에서 일괄 인쇄 시 '파일 1개(강사 1명 묶음)당 스테이플 1번'씩 자동 철해집니다.",
+                        )
+                        st.download_button(
+                            label="📥 전체 통합 PDF 다운로드",
+                            data=merged_pdf_bytes,
+                            file_name=f"러셀대치_강의계획서통합_{file_tag}_{print_copies}부_{now_tag}.pdf",
+                            mime="application/pdf",
+                            use_container_width=True,
+                            key="tab5_btn_download_merged_pdf",
+                        )
+                    else:
+                        st.info("👆 강좌를 선택하면 3대 출력 버튼이 즉시 활성화됩니다.")
+
+            # -------------------------------------------------------------
+            # [Step 3] 인쇄 묶음 & 스테이플 경계 한눈에 보기 표 (st.data_editor)
+            # -------------------------------------------------------------
+            st.markdown("#### 📋 Step 3. 인쇄 묶음 & 스테이플 경계 한눈에 보기 표")
+            st.caption(
+                f"필터링된 강좌: **{len(filtered_print_df)}건** (전체 {len(print_df)}건 중) — "
+                f"동일 강사 내 **`[1순위: 🟢 정규(빠른 요일·시간) ➔ 2순위: 🔵 특강(빠른 요일·시간)]`** 순으로 자동 정렬되어 있습니다."
+            )
+
+            if filtered_print_df.empty:
+                st.info("선택한 필터 조건에 해당하는 강좌가 없습니다.")
+            else:
+                editor_df = filtered_print_df.copy()
+                editor_df.insert(0, "출력선택", editor_df["_row_id"].isin(st.session_state["tab5_editor_seed_ids"]))
+                editor_df = editor_df.set_index("_row_id")
+
+                display_cols = [
+                    "출력선택",
+                    "강사 묶음 순번",
+                    "인쇄순서(강사내)",
+                    "구분(🟢정규 / 🔵특강)",
+                    "학년",
+                    "과목",
+                    "강사명",
+                    "수강기호",
+                    "요일·시간",
+                    "RMS 강좌명",
+                    "PDF 페이지",
+                    "묶음 총페이지(스테이플 단위)",
+                ]
+
+                for col in display_cols:
+                    if col not in editor_df.columns:
+                        editor_df[col] = "-"
+
+                edited_view = st.data_editor(
+                    editor_df[display_cols],
+                    use_container_width=True,
+                    hide_index=True,
+                    disabled=[c for c in display_cols if c != "출력선택"],
+                    column_config={
+                        "출력선택": st.column_config.CheckboxColumn("✓ 출력선택", default=False),
+                        "강사 묶음 순번": st.column_config.TextColumn("강사 묶음 순번", width="medium"),
+                        "인쇄순서(강사내)": st.column_config.TextColumn("인쇄순서(강사내)", width="small"),
+                        "구분(🟢정규 / 🔵특강)": st.column_config.TextColumn("구분", width="small"),
+                        "학년": st.column_config.TextColumn("학년", width="small"),
+                        "과목": st.column_config.TextColumn("과목", width="small"),
+                        "강사명": st.column_config.TextColumn("강사명", width="small"),
+                        "수강기호": st.column_config.TextColumn("수강기호", width="medium"),
+                        "요일·시간": st.column_config.TextColumn("요일·시간", width="medium"),
+                        "RMS 강좌명": st.column_config.TextColumn("RMS 강좌명", width="large"),
+                        "PDF 페이지": st.column_config.TextColumn("PDF 페이지", width="small"),
+                        "묶음 총페이지(스테이플 단위)": st.column_config.TextColumn("묶음 총페이지(스테이플)", width="medium"),
+                    },
+                    key=f"tab5_data_editor_{st.session_state['tab5_editor_ver']}",
+                )
+
+                visible_ids = set(filtered_print_df["_row_id"].tolist())
+                checked_visible_ids = set(edited_view.index[edited_view["출력선택"] == True].tolist())
+                st.session_state["tab5_selected_ids"] = (
+                    (st.session_state["tab5_selected_ids"] - visible_ids) | checked_visible_ids
+                )
+
+            # 노출용 토글
+            st.checkbox(
+                "'노출용' 수강기호 강좌도 목록에 표시 (기본: 제외됨)",
+                value=False,
+                key="tab5_include_exposure",
+                help="기본적으로 수강기호에 '노출용'이 포함된 행은 인쇄 대상에서 원천 제외됩니다. 확인용으로만 체크하세요.",
+            )
+
+            # 인쇄 미리보기 렌더링
+            if st.session_state.get("tab5_show_preview", False) and n_sel_courses > 0:
+                st.markdown("---")
+                should_auto_print = st.session_state.pop("tab5_auto_print", False)
+                preview_html = generate_pdf_preview_html(
+                    merged_pdf_bytes,
+                    title=f"강사별 묶음 강의계획서 인쇄 미리보기 ({n_insts}명 묶음 / {printable_cnt}강좌 × 각 {print_copies}부 = 총 {total_out_pages}p)",
+                    height=720,
+                    auto_print=should_auto_print,
+                )
+                components.html(preview_html, height=790, scrolling=False)
+
+
+# =========================================================================
+# Tab 3: 🗓️ 한눈에 보기 자동생성 (중철·시간표 & 정밀검수)
+# =========================================================================
+with tab3:
+    st.markdown(
+        f"### 🗓️ 한눈에 보기 (중철 4p · 시간표 1p) 자동생성 및 정밀 크로스체크 "
+        f"<span style='background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; font-size:0.8rem; font-weight:700; padding:3px 9px; border-radius:6px; vertical-align:middle; margin-left:6px;'>🚀 {APP_VERSION} ({BUILD_DATE} 신규 탑재)</span>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "**[한눈에 보기 양식 100% 보존 자동화]** ① `templates/` 원본 서식(폰트, 표, 테두리, 배경색) 100% 유지 · "
+        "② RMS 강좌명 기반 자동 기입 (카테고리 대괄호 제거 옵션) · ③ 2월~ 상시 대응 월 타이틀 일괄 갱신 · "
+        "④ 중철 4p(.pptx) + 시간표 1p(.xlsx) + PDF 자동 변환 · ⑤ 3자 정밀 크로스체크(Auto Cross-Check)"
+    )
+
+    if active_rms_df is None or active_rms_df.empty:
+        st.info("💡 상단 업로드 영역에서 **RMS 수업목록 엑셀 파일(.xls, .xlsx)**을 업로드하면 한눈에 보기(중철 4p, 시간표 1p) 자동생성 및 정밀 크로스체크가 활성화됩니다.")
+    else:
+        # RMS 유효 강좌 수집 (판매중지/폐강/노출용 제외)
+        pdf_lookup_map = _brochure_gen_mod.build_pdf_difficulty_map(syllabus_pdf_df)
+        brochure_rms_rows: List[Dict[str, Any]] = []
+        for idx_r, r_item in active_rms_df.iterrows():
+            sym_v = str(r_item.get("수강기호", "") or "").strip()
+            title_v = str(r_item.get("강좌명", "") or r_item.get("RMS 강좌명", "") or "").strip()
+            if is_exposure_course(sym_v, title_v):
+                continue
+            if any(k in title_v for k in ["판매중지", "폐강"]):
+                continue
+            if _brochure_gen_mod.is_split_group_sub_course(sym_v, title_v):
+                continue
+
+            title_v = _brochure_gen_mod.clean_split_group_name(title_v)
+            sym_v = _brochure_gen_mod.clean_split_group_name(sym_v)
+
+            c_code = str(r_item.get("강좌코드", "") or f"rms_{idx_r}").strip()
+            subj_v = str(r_item.get("과목", "") or "").strip()
+            inst_v = str(r_item.get("강사", "") or r_item.get("강사명", "") or "").strip()
+            grade_v = str(r_item.get("학년", "") or "").strip()
+            sched_v = str(r_item.get("간결수업시간", "") or r_item.get("표준수업시간", "") or r_item.get("수업시간", "") or "").strip()
+            start_v = str(r_item.get("개강일", "") or "").strip()
+            end_v = str(r_item.get("종강일", "") or "").strip()
+            rounds_v = r_item.get("회차", 4)
+            fee_v = r_item.get("수강료", 0)
+            diff_v = _brochure_gen_mod.match_course_difficulty(inst_v, title_v, pdf_lookup_map)
+
+            brochure_rms_rows.append(
+                {
+                    "강좌코드": c_code,
+                    "수강기호": sym_v,
+                    "과목": subj_v,
+                    "강사명": inst_v,
+                    "학년": grade_v,
+                    "RMS 강좌명": title_v,
+                    "강좌명": title_v,
+                    "난이도": diff_v,
+                    "수업시간": sched_v,
+                    "개강일": start_v,
+                    "종강일": end_v,
+                    "회차": rounds_v,
+                    "수강료": fee_v,
+                }
+            )
+
+        detected_m_num, detected_m_str = detect_dominant_month(active_rms_df, brochure_rms_rows)
+
+        with st.container(border=True):
+            col_b_m, col_b_g, col_b_opt, col_b_act = st.columns([1.1, 1.25, 1.65, 1.1])
+            with col_b_m:
+                month_options = [f"{i}월" for i in range(1, 13)]
+                def_m_idx = (detected_m_num - 1) if (1 <= detected_m_num <= 12) else 1
+                sel_brochure_month = st.selectbox(
+                    "📅 대상 개강월 선택",
+                    options=month_options,
+                    index=def_m_idx,
+                    key="brochure_sel_month",
+                    help="RMS 개강일에서 가장 많이 감지된 월이 기본 선택됩니다.",
+                )
+            with col_b_g:
+                sel_brochure_grade = st.radio(
+                    "🎓 대상 학년 양식",
+                    options=[
+                        "고3/N수 (중철 4p + 시간표 1p)",
+                        "고1,2 (시간표 1p)",
+                        "전체 (고3/N수 & 고1,2 일괄 생성)",
+                    ],
+                    index=0,
+                    key="brochure_sel_grade",
+                )
+            with col_b_opt:
+                st.markdown("**⚙️ 서식 기입 옵션**")
+                opt_keep_brackets = st.checkbox(
+                    "대괄호 포함 원본 RMS 강좌명 그대로 넣기",
+                    value=False,
+                    key="brochure_keep_brackets",
+                    help="체크 해제 시 [정규], [특강], [윈터특강] 등 선두 분류 대괄호 태그를 깔끔하게 제거하고 본문 강좌명만 표에 기입합니다.",
+                )
+                opt_convert_pdf = st.checkbox(
+                    "PDF 고화질 자동 변환 (Office COM)",
+                    value=True,
+                    key="brochure_convert_pdf",
+                    help="체크 시 로컬 PowerPoint 및 Excel COM을 호출하여 고화질 PDF 파일도 함께 생성합니다.",
+                )
+            with col_b_act:
+                st.markdown("&nbsp;")
+                btn_run_brochure = st.button(
+                    "🚀 한눈에 보기 생성",
+                    type="primary",
+                    use_container_width=True,
+                    key="brochure_btn_generate",
+                )
+
+        if "brochure_custom_edits" not in st.session_state:
+            st.session_state["brochure_custom_edits"] = {}
+
+        # 실행 트리거 (버튼 클릭 또는 이미 생성된 세션 상태 유지)
+        if btn_run_brochure or "brochure_pptx_bytes" in st.session_state or "brochure_xlsx_bytes" in st.session_state or "brochure_xlsx_g12_bytes" in st.session_state:
+            if btn_run_brochure:
+                with st.spinner("⏳ 한눈에 보기(중철 4p PPTX & 시간표 1p XLSX) 대상 학년별 서식을 100% 보존하여 자동 생성 중..."):
+                    pptx_tmpl = "templates/고3,N수_1월 한눈에 보기 중철_1112.pptx"
+                    xlsx_tmpl = "templates/고1,2 시간표 한눈에 보기.xlsx"
+
+                    target_is_all = "전체" in sel_brochure_grade
+                    target_is_g3 = ("고3" in sel_brochure_grade) or target_is_all
+                    target_is_g12 = ("고1,2" in sel_brochure_grade) or target_is_all
+
+                    gen_pptx_bytes = None
+                    gen_xlsx_bytes = None
+                    gen_xlsx_g12_bytes = None
+                    all_warnings = []
+
+                    if target_is_g3:
+                        gen_pptx_bytes = generate_booklet_pptx(
+                            pptx_tmpl,
+                            brochure_rms_rows,
+                            target_month=sel_brochure_month,
+                            strip_brackets=(not opt_keep_brackets),
+                            target_grade="고3",
+                            custom_edits=st.session_state["brochure_custom_edits"],
+                        )
+                        gen_xlsx_bytes, warns_g3 = generate_timetable_xlsx(
+                            xlsx_tmpl,
+                            brochure_rms_rows,
+                            target_month=sel_brochure_month,
+                            strip_brackets=(not opt_keep_brackets),
+                            target_grade="고3",
+                            custom_edits=st.session_state["brochure_custom_edits"],
+                        )
+                        all_warnings.extend(warns_g3)
+
+                    if target_is_g12:
+                        gen_xlsx_g12_bytes, warns_g12 = generate_timetable_xlsx(
+                            xlsx_tmpl,
+                            brochure_rms_rows,
+                            target_month=sel_brochure_month,
+                            strip_brackets=(not opt_keep_brackets),
+                            target_grade="고1,2",
+                            custom_edits=st.session_state["brochure_custom_edits"],
+                        )
+                        all_warnings.extend(warns_g12)
+
+                    gen_pptx_pdf_bytes = None
+                    gen_xlsx_pdf_bytes = None
+                    gen_xlsx_g12_pdf_bytes = None
+                    if opt_convert_pdf:
+                        with st.spinner("📄 Office COM 엔진으로 고화질 PDF 변환 중..."):
+                            if gen_pptx_bytes:
+                                gen_pptx_pdf_bytes = convert_office_to_pdf_com(gen_pptx_bytes, "pptx")
+                            if gen_xlsx_bytes:
+                                gen_xlsx_pdf_bytes = convert_office_to_pdf_com(gen_xlsx_bytes, "xlsx")
+                            if gen_xlsx_g12_bytes:
+                                gen_xlsx_g12_pdf_bytes = convert_office_to_pdf_com(gen_xlsx_g12_bytes, "xlsx")
+
+                    cc_target_g = "전체" if target_is_all else ("고3" if target_is_g3 else "고1,2")
+                    cc_summary, cc_df = run_brochure_crosscheck(
+                        brochure_rms_rows,
+                        target_month=sel_brochure_month,
+                        target_grade=cc_target_g,
+                        custom_edits=st.session_state["brochure_custom_edits"],
+                        overflow_warnings=all_warnings,
+                    )
+
+                    st.session_state["brochure_pptx_bytes"] = gen_pptx_bytes
+                    st.session_state["brochure_xlsx_bytes"] = gen_xlsx_bytes
+                    st.session_state["brochure_xlsx_g12_bytes"] = gen_xlsx_g12_bytes
+                    st.session_state["brochure_pptx_pdf_bytes"] = gen_pptx_pdf_bytes
+                    st.session_state["brochure_xlsx_pdf_bytes"] = gen_xlsx_pdf_bytes
+                    st.session_state["brochure_xlsx_g12_pdf_bytes"] = gen_xlsx_g12_pdf_bytes
+                    st.session_state["brochure_cc_summary"] = cc_summary
+                    st.session_state["brochure_cc_df"] = cc_df
+                    st.session_state["brochure_warnings"] = all_warnings
+
+            b_pptx = st.session_state.get("brochure_pptx_bytes")
+            b_xlsx = st.session_state.get("brochure_xlsx_bytes")
+            b_xlsx_g12 = st.session_state.get("brochure_xlsx_g12_bytes")
+            b_pptx_pdf = st.session_state.get("brochure_pptx_pdf_bytes")
+            b_xlsx_pdf = st.session_state.get("brochure_xlsx_pdf_bytes")
+            b_xlsx_g12_pdf = st.session_state.get("brochure_xlsx_g12_pdf_bytes")
+            cc_summary = st.session_state.get("brochure_cc_summary", {})
+            cc_df = st.session_state.get("brochure_cc_df", pd.DataFrame())
+            warnings = st.session_state.get("brochure_warnings", [])
+
+            now_tag = datetime.now().strftime("%m%d_%H%M")
+            g_tag = "고3N수" if "고3" in sel_brochure_grade else ("고1고2" if "고1,2" in sel_brochure_grade else "전학년")
+
+            # -------------------------------------------------------------
+            # 다운로드 섹션
+            # -------------------------------------------------------------
+            st.markdown(f"#### 📥 1. {sel_brochure_month} 한눈에 보기 완성 파일 다운로드")
+            with st.container(border=True):
+                col_d1, col_d2, col_d3 = st.columns([1.3, 1.3, 1.4])
+                with col_d1:
+                    st.markdown("**📊 고3/N수 중철 4p 브로슈어**")
+                    if b_pptx:
+                        st.download_button(
+                            label="📊 고3 중철 4p (.pptx) 다운로드",
+                            data=b_pptx,
+                            file_name=f"러셀대치_{sel_brochure_month}_한눈에보기_중철4p_고3N수_{now_tag}.pptx",
+                            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                            use_container_width=True,
+                            key="brochure_dl_pptx",
+                        )
+                    if b_pptx_pdf:
+                        st.download_button(
+                            label="📄 고3 중철 4p (.pdf) 다운로드",
+                            data=b_pptx_pdf,
+                            file_name=f"러셀대치_{sel_brochure_month}_한눈에보기_중철4p_고3N수_{now_tag}.pdf",
+                            mime="application/pdf",
+                            use_container_width=True,
+                            key="brochure_dl_pptx_pdf",
+                        )
+                    elif not b_pptx:
+                        st.caption("ℹ️ 중철 4p 양식은 고3/N수 대상 강좌에 제공됩니다.")
+
+                with col_d2:
+                    st.markdown("**🗓️ 시간표 1p 그리드 (대상별)**")
+                    if b_xlsx:
+                        st.download_button(
+                            label="🗓️ [고3/N수] 시간표 1p (.xlsx)",
+                            data=b_xlsx,
+                            file_name=f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고3N수_{now_tag}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True,
+                            key="brochure_dl_xlsx_g3",
+                        )
+                    if b_xlsx_pdf:
+                        st.download_button(
+                            label="📄 [고3/N수] 시간표 1p (.pdf)",
+                            data=b_xlsx_pdf,
+                            file_name=f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고3N수_{now_tag}.pdf",
+                            mime="application/pdf",
+                            use_container_width=True,
+                            key="brochure_dl_xlsx_pdf_g3",
+                        )
+                    if b_xlsx_g12:
+                        st.download_button(
+                            label="🗓️ [고1,2] 시간표 1p (.xlsx)",
+                            data=b_xlsx_g12,
+                            file_name=f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고1고2_{now_tag}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True,
+                            key="brochure_dl_xlsx_g12",
+                        )
+                    if b_xlsx_g12_pdf:
+                        st.download_button(
+                            label="📄 [고1,2] 시간표 1p (.pdf)",
+                            data=b_xlsx_g12_pdf,
+                            file_name=f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고1고2_{now_tag}.pdf",
+                            mime="application/pdf",
+                            use_container_width=True,
+                            key="brochure_dl_xlsx_pdf_g12",
+                        )
+
+                with col_d3:
+                    st.markdown("**📦 전체 패키지 일괄 다운로드**")
+                    zip_buf = io.BytesIO()
+                    import zipfile
+                    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                        if b_pptx:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_한눈에보기_중철4p_고3N수.pptx", b_pptx)
+                        if b_pptx_pdf:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_한눈에보기_중철4p_고3N수.pdf", b_pptx_pdf)
+                        if b_xlsx:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고3N수.xlsx", b_xlsx)
+                        if b_xlsx_pdf:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고3N수.pdf", b_xlsx_pdf)
+                        if b_xlsx_g12:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고1고2.xlsx", b_xlsx_g12)
+                        if b_xlsx_g12_pdf:
+                            zf.writestr(f"러셀대치_{sel_brochure_month}_시간표한눈에보기_1p_고1고2.pdf", b_xlsx_g12_pdf)
+
+                    st.download_button(
+                        label="📦 한눈에 보기 전체 패키지 (.zip)",
+                        data=zip_buf.getvalue(),
+                        file_name=f"러셀대치_{sel_brochure_month}_한눈에보기_전체패키지_{g_tag}_{now_tag}.zip",
+                        mime="application/zip",
+                        type="primary",
+                        use_container_width=True,
+                        key="brochure_dl_zip",
+                        help="중철 4p PPTX/PDF 및 시간표 1p XLSX/PDF가 모두 포함된 통합 압축파일입니다.",
+                    )
+
+            # -------------------------------------------------------------
+            # Auto Cross-Check (정밀 검수) 섹션
+            # -------------------------------------------------------------
+            st.markdown(f"#### 🔍 2. RMS ↔ 한눈에 보기 3자 정합성 크로스체크 (Auto Cross-Check)")
+            tot_cnt = cc_summary.get("total_valid_courses", 0)
+            perf_cnt = cc_summary.get("perfect_match_count", 0)
+            chk_cnt = cc_summary.get("need_check_count", 0)
+            err_cnt = cc_summary.get("mismatch_error_count", 0)
+
+            st.markdown(
+                f"""
+                <div style="background:#f8fafc; border:1.5px solid #3b82f6; border-radius:10px; padding:12px 18px; margin:8px 0 14px 0; font-size:1.0rem; font-weight:700;">
+                    📊 [크로스체크 결과] 대상 강좌 총 <span style="color:#1d4ed8;">{tot_cnt}건</span> |
+                    🟢 양식 완벽 반영: <span style="color:#15803d;">{perf_cnt}건</span> |
+                    🟡 난이도·세부과목 확인필요: <span style="color:#b45309;">{chk_cnt}건</span> |
+                    🔴 누락·오류: <span style="color:#b91c1c;">{err_cnt}건</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            if not warnings:
+                st.success("🎉 모든 강좌가 대상 학년별 템플릿 슬롯 한도 내에 완벽하게 배치되었습니다. (슬롯 초과 0건)")
+            else:
+                with st.expander(f"⚠️ 슬롯 용량 초과 경고 ({len(warnings)}건)", expanded=False):
+                    for w in warnings:
+                        st.warning(w)
+
+            st.caption("💡 아래 표에서 **난이도**, **세부과목**, **구분**, **중철 표기명**을 직접 클릭하여 수정한 후, 하단의 `[🔄 표 수정사항 반영하여 즉시 재생성]` 버튼을 누르면 완성 파일에 즉시 반영됩니다.")
+
+            if not cc_df.empty:
+                cc_editor_df = cc_df.copy()
+                if "강좌코드" in cc_editor_df.columns:
+                    cc_editor_df = cc_editor_df.set_index("강좌코드")
+
+                edited_cc = st.data_editor(
+                    cc_editor_df,
+                    use_container_width=True,
+                    disabled=["검수상태", "학년", "양식반영", "과목", "강사명", "개강일·회차", "RMS 강좌명", "확인메모"],
+                    column_config={
+                        "검수상태": st.column_config.TextColumn("검수상태", width="medium"),
+                        "학년": st.column_config.TextColumn("학년", width="small"),
+                        "양식반영": st.column_config.TextColumn("양식반영", width="medium"),
+                        "과목": st.column_config.TextColumn("과목", width="small"),
+                        "강사명": st.column_config.TextColumn("강사명", width="small"),
+                        "구분(정규/특강)": st.column_config.SelectboxColumn("구분", options=["🟢 정규", "🔵 특강"], width="small"),
+                        "세부과목": st.column_config.TextColumn("세부과목", width="small"),
+                        "난이도": st.column_config.TextColumn("난이도", width="small"),
+                        "요일·시간": st.column_config.TextColumn("요일·시간", width="medium"),
+                        "개강일·회차": st.column_config.TextColumn("개강일·회차", width="small"),
+                        "RMS 강좌명": st.column_config.TextColumn("RMS 강좌명", width="large"),
+                        "중철 표기명": st.column_config.TextColumn("중철 표기명", width="large"),
+                        "확인메모": st.column_config.TextColumn("확인메모", width="medium"),
+                    },
+                    key="brochure_crosscheck_editor",
+                )
+
+                col_re1, col_re2 = st.columns([1.5, 3.5])
+                with col_re1:
+                    btn_reapply = st.button("🔄 표 수정사항 반영하여 즉시 재생성", type="primary", use_container_width=True, key="brochure_btn_reapply")
+                if btn_reapply:
+                    # 사용자 수정 셀 diff 저장
+                    for c_code, r_data in edited_cc.iterrows():
+                        diff_dict = {}
+                        raw_type = str(r_data.get("구분(정규/특강)", ""))
+                        if "특강" in raw_type:
+                            diff_dict["구분"] = "특강"
+                        elif "정규" in raw_type:
+                            diff_dict["구분"] = "정규"
+
+                        sub_val = str(r_data.get("세부과목", "")).strip()
+                        if sub_val and sub_val != "⚠️ 입력확인":
+                            diff_dict["세부과목"] = sub_val
+
+                        diff_val = str(r_data.get("난이도", "")).strip()
+                        if diff_val and diff_val != "⚠️ 입력확인":
+                            diff_dict["난이도"] = diff_val
+
+                        st.session_state["brochure_custom_edits"][str(c_code)] = diff_dict
+
+                    st.toast("✅ 수정사항이 저장되었습니다. 한눈에 보기 파일을 다시 생성합니다.", icon="🔄")
+                    st.rerun()
+
+

@@ -78,8 +78,14 @@ def _load_credentials():
         if env_path and os.path.isfile(env_path):
             return Credentials.from_service_account_file(env_path, scopes=SCOPES)
 
-    # 프로젝트 루트 / 현재 작업 디렉터리 내 기본 JSON 키 파일 탐색
-    search_dirs = [os.path.dirname(os.path.abspath(__file__)), os.getcwd()]
+    # 프로젝트 루트 / academy_ops_hub / 현재 작업 디렉터리 내 기본 JSON 키 파일 탐색
+    base_here = os.path.dirname(os.path.abspath(__file__))
+    search_dirs = [
+        base_here,
+        os.path.join(base_here, "academy_ops_hub"),
+        os.path.join(base_here, "academy_ops_hub", ".streamlit"),
+        os.getcwd(),
+    ]
     for base_dir in search_dirs:
         for fname in DEFAULT_LOCAL_KEY_FILES:
             candidate = os.path.join(base_dir, fname)
@@ -305,7 +311,7 @@ def log_results_to_sheets(
     인증 누락이나 API 일시적 오류가 발생하더라도 예외를 외부로 전파하지 않고 안전하게 격리함.
     """
     try:
-        target_sheet_key = (sheet_key or os.environ.get("GOOGLE_SHEET_KEY", "")).strip()
+        target_sheet_key = _resolve_target_sheet_key(sheet_key) or DEFAULT_COMPETITOR_SHEET_ID
         if not target_sheet_key:
             print("ℹ️ GOOGLE_SHEET_KEY 환경 변수가 설정되지 않아 Google Sheets 저장을 건너뜁니다.")
             return False
@@ -406,6 +412,9 @@ def _load_portal_local_master_fallback():
         return None
 
 
+DEFAULT_COMPETITOR_SHEET_ID = "1yMra1ovWj7UtreiSskbCmZLMPQhT1YhdNaHxNhntf-o"
+
+
 def _resolve_target_sheet_key(sheet_key=None):
     key = (sheet_key or os.environ.get("GOOGLE_SHEET_KEY", "") or os.environ.get("COMPETITOR_SHEET_ID", "")).strip()
     if key:
@@ -415,10 +424,12 @@ def _resolve_target_sheet_key(sheet_key=None):
     if os.path.isfile(cfg_file):
         try:
             with open(cfg_file, "r", encoding="utf-8") as fp:
-                return str((json.load(fp) or {}).get("sheet_id_or_url", "")).strip()
+                val = str((json.load(fp) or {}).get("sheet_id_or_url", "")).strip()
+                if val:
+                    return val
         except Exception:
             pass
-    return ""
+    return DEFAULT_COMPETITOR_SHEET_ID
 
 
 def load_crawler_master_settings(sheet_key=None):

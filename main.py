@@ -758,16 +758,17 @@ if __name__ == "__main__":
             f"ℹ️ 금일({prev_state.get('last_sent_date_kst')}) 리포트가 이미 발송 완료되어 크롤링·중복 발송을 생략합니다. "
             f"(기존 발송: {prev_state.get('last_sent_at_kst')} via {prev_state.get('trigger_source')})"
         )
-        # 클라우드(GitHub Actions 등)에 GOOGLE_SHEET_KEY가 설정된 경우 시트 누적 DB만 멱등 동기화
-        if os.environ.get("GOOGLE_SHEET_KEY", "").strip():
-            try:
-                from notifier import load_previous_history
-                from sheets_logger import log_results_to_sheets
+        # Google Sheets 시트 누적 DB 멱등 동기화
+        try:
+            from notifier import load_previous_history
+            from sheets_logger import _resolve_target_sheet_key, log_results_to_sheets
+
+            if _resolve_target_sheet_key():
                 hist = load_previous_history()
                 if hist:
                     log_results_to_sheets(results=hist, prev_history=hist)
-            except Exception as sync_err:
-                print(f"⚠️ 기발송 후 Google Sheets 보충 동기화 중 예외 (무시): {sync_err}")
+        except Exception as sync_err:
+            print(f"⚠️ 기발송 후 Google Sheets 보충 동기화 중 예외 (무시): {sync_err}")
         sys.exit(0)
 
     print(f"🚀 주요 학원 통합 모니터링 크롤러를 실행합니다... (source={args.source}, force={force_run})")

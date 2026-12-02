@@ -1,5 +1,13 @@
 [server]
+port = 8504
+address = "0.0.0.0"
+headless = true
+enableCORS = false
+enableXsrfProtection = false
 maxUploadSize = 200
 
 [browser]
 gatherUsageStats = false
+
+[secrets]
+files = ["D:/app/classtool/.streamlit/secrets.toml"]

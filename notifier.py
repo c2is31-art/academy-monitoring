@@ -782,12 +782,32 @@ def send_email_report(results, health_checks=None, force=False, trigger_source="
     if not to_emails and not cc_emails:
         to_emails = list(RECEIVER_EMAILS)
 
+    sender_addr = SENDER_EMAIL
+    sender_pw = SENDER_PASSWORD
+    smtp_host = SMTP_SERVER
+    smtp_port = SMTP_PORT
+    try:
+        integ_file = os.path.join(BASE_DIR, "academy_ops_hub", "data", "portal_integrations.json")
+        if os.path.isfile(integ_file):
+            with open(integ_file, "r", encoding="utf-8") as fp:
+                integ = json.load(fp) or {}
+            if str(integ.get("smtp_sender_email", "")).strip():
+                sender_addr = str(integ["smtp_sender_email"]).strip()
+            if str(integ.get("smtp_password", "")).strip():
+                sender_pw = str(integ["smtp_password"]).strip()
+            if str(integ.get("smtp_server", "")).strip():
+                smtp_host = str(integ["smtp_server"]).strip()
+            if str(integ.get("smtp_port", "")).strip():
+                smtp_port = int(integ["smtp_port"])
+    except Exception:
+        pass
+
     all_recipients = list(dict.fromkeys(to_emails + cc_emails))
     html_content = build_email_html(results, prev_history, health_checks=health_checks, high_keywords=high_keywords)
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = f"[일일 리포트] {today_str} 경쟁학원 모니터링 업데이트"
-    msg["From"] = SENDER_EMAIL
+    msg["From"] = sender_addr
     msg["To"] = ", ".join(to_emails or all_recipients)
     if cc_emails:
         msg["Cc"] = ", ".join(cc_emails)
@@ -796,23 +816,23 @@ def send_email_report(results, health_checks=None, force=False, trigger_source="
     raw_msg = msg.as_string()
     last_err = None
     attempts = [
-        ("SSL", SMTP_SERVER, SMTP_PORT),
-        ("SSL", SMTP_SERVER, SMTP_PORT),
-        ("STARTTLS", SMTP_SERVER, 587),
+        ("SSL", smtp_host, smtp_port),
+        ("SSL", smtp_host, smtp_port),
+        ("STARTTLS", smtp_host, 587),
     ]
     for idx, (mode, host, port) in enumerate(attempts, start=1):
         try:
             if mode == "SSL":
                 with smtplib.SMTP_SSL(host, port, timeout=30) as server:
-                    server.login(SENDER_EMAIL, SENDER_PASSWORD)
-                    server.sendmail(SENDER_EMAIL, all_recipients, raw_msg)
+                    server.login(sender_addr, sender_pw)
+                    server.sendmail(sender_addr, all_recipients, raw_msg)
             else:
                 with smtplib.SMTP(host, port, timeout=30) as server:
                     server.ehlo()
                     server.starttls()
                     server.ehlo()
-                    server.login(SENDER_EMAIL, SENDER_PASSWORD)
-                    server.sendmail(SENDER_EMAIL, all_recipients, raw_msg)
+                    server.login(sender_addr, sender_pw)
+                    server.sendmail(sender_addr, all_recipients, raw_msg)
             last_err = None
             break
         except Exception as exc:
