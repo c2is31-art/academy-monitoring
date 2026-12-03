@@ -510,3 +510,64 @@ def load_crawler_master_settings(sheet_key=None):
     except Exception as exc:
         print(f"⚠️ 설정 마스터 시트 로드 실패 (로컬 마스터/기본 설정으로 폴백): {exc}")
         return _load_portal_local_master_fallback()
+
+
+SEND_STATE_SHEET_TAB = "크롤링_발송상태"
+SEND_STATE_HEADERS = ["발송일(KST)", "발송시각(KST)", "실행주체", "수신자수", "상태", "요약"]
+
+
+def check_sheet_sent_today(today_str, sheet_key=None):
+    """
+    Google Sheets [크롤링_발송상태] 탭에서 금일(KST) 기발송 여부를 확인합니다.
+    (로컬 PC와 GitHub Actions 간 실시간 1일 1회 중복 발송 차단 공유 락)
+    """
+    try:
+        key_val = _resolve_target_sheet_key(sheet_key)
+        creds = _load_credentials()
+        if not key_val or not creds:
+            return False, {}
+        gc = gspread.authorize(creds)
+        ws = _open_worksheet(gc, key_val, worksheet_name=SEND_STATE_SHEET_TAB)
+        rows = ws.get_all_values()
+        if not rows or len(rows) <= 1:
+            return False, {}
+        hdr = [str(c).strip() for c in rows[0]]
+        for r in reversed(rows[1:]):
+            padded = list(r) + [""] * max(0, len(hdr) - len(r))
+            rec = dict(zip(hdr, padded))
+            if str(rec.get("발송일(KST)", "")).strip() == str(today_str).strip() and str(rec.get("상태", "")).strip() == "sent":
+                return True, {
+                    "last_sent_date_kst": rec.get("발송일(KST)", ""),
+                    "last_sent_at_kst": rec.get("발송시각(KST)", ""),
+                    "trigger_source": rec.get("실행주체", "sheet_lock"),
+                    "recipient_count": rec.get("수신자수", 0),
+                    "status": "sent",
+                    "summary": rec.get("요약", ""),
+                }
+    except Exception:
+        pass
+    return False, {}
+
+
+def record_sheet_sent_today(today_str, sent_at_kst, trigger_source, recipient_count, summary="", sheet_key=None):
+    """Google Sheets [크롤링_발송상태] 탭에 당일 발송 이력을 기록해 공유 락을 갱신합니다."""
+    try:
+        key_val = _resolve_target_sheet_key(sheet_key)
+        creds = _load_credentials()
+        if not key_val or not creds:
+            return False
+        gc = gspread.authorize(creds)
+        ws = _open_worksheet(gc, key_val, worksheet_name=SEND_STATE_SHEET_TAB)
+        rows = ws.get_all_values()
+        if not rows:
+            ws.update(range_name="A1:F1", values=[SEND_STATE_HEADERS], value_input_option="USER_ENTERED")
+        elif [str(c).strip() for c in rows[0]] != SEND_STATE_HEADERS:
+            ws.update(range_name="A1:F1", values=[SEND_STATE_HEADERS], value_input_option="USER_ENTERED")
+        ws.append_row(
+            [today_str, sent_at_kst, str(trigger_source), int(recipient_count), "sent", str(summary)],
+            value_input_option="USER_ENTERED",
+        )
+        return True
+    except Exception as exc:
+        print(f"⚠️ Google Sheets 발송상태 공유 락 기록 실패 (로컬 JSON은 기록됨): {exc}")
+        return False

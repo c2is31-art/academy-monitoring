@@ -1,15 +1,15 @@
 name: Daily Academy Crawler Monitoring
 
 on:
+  # 자동 스케줄(schedule cron) 비활성화: 오전 7시 등 비정시 실행 및 로컬 10:00 정각 발송과의 1일 2회 중복 차단.
+  # 매일 오전 10:00 정각 발송은 로컬 Windows 작업 스케줄러(러셀대치_경쟁학원_매일10시_크롤링)가 전담하며,
+  # 본 GitHub Actions 워크플로우는 Ops Hub UI의 [수동 원격 즉시 실행] 시에만 동작합니다.
   workflow_dispatch:
     inputs:
       force:
         description: '오늘 이미 발송되었어도 강제 재발송 (true/false)'
         required: false
         default: 'false'
-  schedule:
-    # GitHub Actions 정각(:00) 큐 적체(2~5시간 지연/드롭) 회피 + 로컬 10:00 KST 미실행 시 클라우드 백업
-    - cron: '17 1 * * *'
 
 permissions:
   contents: write

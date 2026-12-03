@@ -692,20 +692,34 @@ def load_send_state():
 
 
 def has_sent_today_kst(today_str=None):
-    """오늘(KST YYYY-MM-DD) 이미 정상 발송되었는지 여부와 상태 딕셔너리를 반환합니다."""
+    """오늘(KST YYYY-MM-DD) 이미 정상 발송되었는지 로컬 상태 파일 및 Google Sheets 공유 락을 교차 확인합니다."""
     target_date = today_str or datetime.now(KST).strftime("%Y-%m-%d")
     state = load_send_state()
     if state.get("last_sent_date_kst") == target_date and state.get("status") == "sent":
         return True, state
+    try:
+        from sheets_logger import check_sheet_sent_today
+
+        sheet_sent, sheet_state = check_sheet_sent_today(target_date)
+        if sheet_sent:
+            # 로컬 상태 파일에도 미러링하여 재확인 비용 절감
+            tmp_path = SEND_STATE_FILE + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as fp:
+                json.dump(sheet_state, fp, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, SEND_STATE_FILE)
+            return True, sheet_state
+    except Exception:
+        pass
     return False, state
 
 
 def mark_sent_today_kst(today_str, trigger_source, recipient_count, summary=""):
-    """정상 발송 완료 후 crawl_send_state.json에 당일 발송 기록을 저장합니다."""
+    """정상 발송 완료 후 crawl_send_state.json 및 Google Sheets [크롤링_발송상태] 공유 락에 당일 발송 기록을 저장합니다."""
     now_kst = datetime.now(KST)
+    sent_at_str = now_kst.strftime("%Y-%m-%d %H:%M:%S")
     payload = {
         "last_sent_date_kst": today_str,
-        "last_sent_at_kst": now_kst.strftime("%Y-%m-%d %H:%M:%S"),
+        "last_sent_at_kst": sent_at_str,
         "trigger_source": trigger_source,
         "recipient_count": int(recipient_count),
         "status": "sent",
@@ -715,6 +729,12 @@ def mark_sent_today_kst(today_str, trigger_source, recipient_count, summary=""):
     with open(tmp_path, "w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, indent=2)
     os.replace(tmp_path, SEND_STATE_FILE)
+    try:
+        from sheets_logger import record_sheet_sent_today
+
+        record_sheet_sent_today(today_str, sent_at_str, trigger_source, int(recipient_count), summary)
+    except Exception:
+        pass
     return payload
 
 
