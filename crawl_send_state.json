@@ -1,7 +1,12 @@
 {
   "last_sent_date_kst": "2026-12-03",
+<<<<<<< Updated upstream
   "last_sent_at_kst": "2026-12-03 07:48:10",
   "trigger_source": "github_actions",
+=======
+  "last_sent_at_kst": "2026-12-03 10:01:13",
+  "trigger_source": "local_10am",
+>>>>>>> Stashed changes
   "recipient_count": 7,
   "status": "sent",
   "summary": "TO 7 / CC 0"
