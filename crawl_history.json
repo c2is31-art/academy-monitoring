@@ -317,18 +317,6 @@
   ],
   "두각(Dugak)": [
     {
-      "title": "예비고3 ■ 2028 예비고3 사관학교 준비전략 및 윈터스쿨 설명회 상세보기 11/6(금) PM 7:00 12/6(일) PM 2:00 본관 406호 예약 비회원 예약 조회",
-      "norm_key": "예비고32028예비고3사관학교준비전략및윈터스쿨설명회상세보기116금pm700126일pm200본관406호예약비회원예약조회",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://www.dugak.net/pre/reserv.do",
-      "primary_cat": "설명회",
-      "raw_text": "예비고3 ■ 2028 예비고3 사관학교 준비전략 및 윈터스쿨 설명회 상세보기 11/6(금) PM 7:00 12/6(일) PM 2:00 본관 406호 예약 비회원 예약 조회",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
       "title": "예비고1 [이영아 소장] 휘문고 1차 합격자 설명회 상세보기 12/10(목) AM 10:30 (현장 & 영상) 추후 안내 예약 비회원 예약 조회",
       "norm_key": "예비고1휘문고1차합격자설명회상세보기1210목am1030현장영상추후안내예약비회원예약조회",
       "sources": [
@@ -393,18 +381,6 @@
   ],
   "SNT학원": [
     {
-      "title": "12.6 일요일 · PM 3:00 설명회 접수 단대소고 예비고1 영어 등급 진단 테스트(무료) SNT 2관 · 단대소고 예비고1 예약하기 →",
-      "norm_key": "126일요일pm300설명회접수단대소고예비고1영어등급진단테스트무료snt2관단대소고예비고1예약하기",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-89",
-      "primary_cat": "공지사항",
-      "raw_text": "12.6 일요일 · PM 3:00 설명회 접수 단대소고 예비고1 영어 등급 진단 테스트(무료) SNT 2관 · 단대소고 예비고1 예약하기 →",
-      "source_badge": "[공지사항]",
-      "section": "event"
-    },
-    {
       "title": "12.8 화요일 · PM 7:00 설명회 접수 SNT 정시 성공 전략 설명회 2탄 SNT 2관 예약하기 →",
       "norm_key": "128화요일pm700설명회접수snt정시성공전략설명회2탄snt2관예약하기",
       "sources": [
@@ -429,15 +405,15 @@
       "section": "event"
     },
     {
-      "title": "단대소고 예비고1 영어 등급 진단 테스트(무료) 12월 6일 (일) PM 3:00 SNT 2관 · 단대소고 예비고1 예약하기 →",
-      "norm_key": "단대소고예비고1영어등급진단테스트무료12월6일일pm300snt2관단대소고예비고1예약하기",
+      "title": "12.10 목요일 · AM 11:00 설명회 접수 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
+      "norm_key": "1210목요일am1100설명회접수앵콜설명회1탄snt외대부고외고대치high종합편snt14관예비중123학부모님예약하기",
       "sources": [
-        "설명회"
+        "공지사항"
       ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-89",
-      "primary_cat": "설명회",
-      "raw_text": "단대소고 예비고1 영어 등급 진단 테스트(무료) 12월 6일 (일) PM 3:00 SNT 2관 · 단대소고 예비고1 예약하기 →",
-      "source_badge": "[설명회]",
+      "url": "https://snt-edu.com/reserve?briefing=cms-79",
+      "primary_cat": "공지사항",
+      "raw_text": "12.10 목요일 · AM 11:00 설명회 접수 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
+      "source_badge": "[공지사항]",
       "section": "event"
     },
     {
@@ -497,18 +473,6 @@
       "url": "https://snt-edu.com/reserve?briefing=cms-92",
       "primary_cat": "설명회",
       "raw_text": "SNT 예비고1 수학의 세계 12월 13일 (일) PM 2:00 SNT 14관 예약하기 →",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "SNT학원 정승제 선생님 중학 수학 토크 콘서트 초대 12월 15일 (화) PM 5:00 SETEC 컨벤션홀 · 예비 중1,2,3 학부모님 예약하기 →",
-      "norm_key": "snt학원정승제선생님중학수학토크콘서트초대12월15일화pm500setec컨벤션홀예비중123학부모님예약하기",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-87",
-      "primary_cat": "설명회",
-      "raw_text": "SNT학원 정승제 선생님 중학 수학 토크 콘서트 초대 12월 15일 (화) PM 5:00 SETEC 컨벤션홀 · 예비 중1,2,3 학부모님 예약하기 →",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -1139,15 +1103,16 @@
       "section": "event"
     },
     {
-      "title": "2027 수능 실채점 분석 설명회 N 2026.12.03",
+      "title": "D-6 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
       "norm_key": "2027수능실채점분석설명회n20261203",
       "sources": [
-        "공지사항"
+        "공지사항",
+        "설명회"
       ],
-      "url": "https://dh.mirae-academy.co.kr/customer/notice",
-      "primary_cat": "공지사항",
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012909",
+      "primary_cat": "설명회",
       "raw_text": "2027 수능 실채점 분석 설명회 N 2026.12.03",
-      "source_badge": "[공지사항]",
+      "source_badge": "[공지사항+설명회]",
       "section": "event"
     },
     {
@@ -1185,6 +1150,54 @@
       "raw_text": "[미래탐구 미래영재학원 겨울방학 특강] 뇌과학 캠프, 물리대회 고급과정 N 2026.12.04",
       "source_badge": "[공지사항]",
       "section": "notice"
+    },
+    {
+      "title": "D-4 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "norm_key": "d0예비고32028학년도인문계열논술설명회20261207월",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012791",
+      "primary_cat": "설명회",
+      "raw_text": "D-0 【예비고3】2028학년도 인문계열 논술설명회 2026-12-07(월)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-1 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
+      "norm_key": "d1new고교선택전기후기지원후알아야할5등급제내신고교진학가이드20261208화",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012894",
+      "primary_cat": "설명회",
+      "raw_text": "D-1 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-3 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "norm_key": "d3new예비고3마지막설명회수시정시입시전략총론20261210목",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012933",
+      "primary_cat": "설명회",
+      "raw_text": "D-3 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "new★ 고등 예비고1 변소연T 영어 정규반 입반 테스트 안내 <시즌3> 2026-12-07(월) ~ 2026-12-13(일)",
+      "norm_key": "new고등영어윤원중t최상위정규반입반테스트시즌320261207월20261213일",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012935",
+      "primary_cat": "설명회",
+      "raw_text": "new■ 고등 영어 윤원중T 최상위 정규반 입반테스트<시즌3> 2026-12-07(월) ~ 2026-12-13(일)",
+      "source_badge": "[설명회]",
+      "section": "event"
     },
     {
       "title": "고2 학교별 기말고사 대비",
