@@ -1,14 +1,14 @@
 {
   "시대인재(SdiJ)": [
     {
-      "title": "로미오 설명회 1부 로미오 예비고3 이과 입시설명회 1부 [영상-현장참석] 12/6(일) 18:30 2026-12-06(일) 18:30 추후안내 접수마감",
-      "norm_key": "로미오설명회1부로미오예비고3이과입시설명회1부126일183020261206일1830추후안내접수마감",
+      "title": "로미오 설명회 2부 로미오 예비고3 이과 입시설명회 2부 [현장실황] 12/8(화) 18:30 2026-12-08(화) 18:30 3관 201호 접수마감",
+      "norm_key": "로미오설명회2부로미오예비고3이과입시설명회2부128화183020261208화18303관201호접수마감",
       "sources": [
         "설명회"
       ],
       "url": "https://www.sdij.com/aca/briefing/status/",
       "primary_cat": "설명회",
-      "raw_text": "로미오 설명회 1부 로미오 예비고3 이과 입시설명회 1부 [현장실황] 12/6(일) 18:30 2026-12-06(일) 18:30 추후안내 접수마감",
+      "raw_text": "로미오 설명회 2부 로미오 예비고3 이과 입시설명회 2부 [현장실황] 12/8(화) 18:30 2026-12-08(화) 18:30 3관 201호 접수마감",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -183,18 +183,6 @@
       "section": "notice"
     },
     {
-      "title": "예약중 고2 [예비고3] 김지은T 수리논술 설명회-1차 2028학년도 수리논술 합격 전략 설명회 일시 2026. 12. 07(월) 오후 2시 30분 장소 MEXX학원 (본관)",
-      "norm_key": "예약중고2김지은t수리논술설명회1차2028학년도수리논술합격전략설명회일시20261207월오후2시30분장소mexx학원본관",
-      "sources": [
-        "설명회"
-      ],
-      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13427&code=CD0405",
-      "primary_cat": "설명회",
-      "raw_text": "예약중 고2 [예비고3] 김지은T 수리논술 설명회-1차 2028학년도 수리논술 합격 전략 설명회 일시 2026. 12. 07(월) 오후 2시 30분 장소 MEXX학원 (본관)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
       "title": "예약중 고2 [예비고3] 민시영T 인문논술 설명회-3차 2028 논술 전형 핵심 분석 및 대입 전략 일시 2026. 12. 09(수) 오후 7시 장소 MEXX학원 (본관)",
       "norm_key": "예약중고2민시영t인문논술설명회3차2028논술전형핵심분석및대입전략일시20261209수오후7시장소mexx학원본관",
       "sources": [
@@ -227,18 +215,6 @@
       "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13429&code=CD0405",
       "primary_cat": "설명회",
       "raw_text": "예약중 고2 [예비고3]민시영T 서울대 심층면접 설명회 서울대 (+연고대) 문과 심층면접 대비전략 일시 2026. 12. 10(목) 오후 7시 장소 MEXX학원 (본관)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "예약마감 고2 [예비고3] 임호일Pro, 인문논술 설명회-2차 인문논술, 진짜 ‘프로’에게 듣는다! 일시 2026. 12. 07(월) 오후 7시 장소 MEXX학원 (본관)",
-      "norm_key": "예약마감고2임호일pro인문논술설명회2차인문논술진짜프로에게듣는다일시20261207월오후7시장소mexx학원본관",
-      "sources": [
-        "설명회"
-      ],
-      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13421&code=CD0405",
-      "primary_cat": "설명회",
-      "raw_text": "예약마감 고2 [예비고3] 임호일Pro, 인문논술 설명회-2차 인문논술, 진짜 ‘프로’에게 듣는다! 일시 2026. 12. 07(월) 오후 7시 장소 MEXX학원 (본관)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -299,18 +275,6 @@
       "url": "https://mexx.megastudy.net/russel/campus_common/russel_danka/russel_danka_new.asp?idx=2597",
       "primary_cat": "시간표",
       "raw_text": "고3 수강신청",
-      "source_badge": "[시간표]",
-      "section": "notice"
-    },
-    {
-      "title": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과)",
-      "norm_key": "국어수학영어통합과학통합사회한국사논술수리인문내신특강수사과",
-      "sources": [
-        "시간표"
-      ],
-      "url": "https://mexx.megastudy.net/mexx/schedule/",
-      "primary_cat": "시간표",
-      "raw_text": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과)",
       "source_badge": "[시간표]",
       "section": "notice"
     }
@@ -1103,7 +1067,7 @@
       "section": "event"
     },
     {
-      "title": "D-6 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
+      "title": "D-5 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
       "norm_key": "2027수능실채점분석설명회n20261203",
       "sources": [
         "공지사항",
@@ -1152,38 +1116,38 @@
       "section": "notice"
     },
     {
-      "title": "D-4 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
-      "norm_key": "d0예비고32028학년도인문계열논술설명회20261207월",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012791",
-      "primary_cat": "설명회",
-      "raw_text": "D-0 【예비고3】2028학년도 인문계열 논술설명회 2026-12-07(월)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "D-1 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
-      "norm_key": "d1new고교선택전기후기지원후알아야할5등급제내신고교진학가이드20261208화",
+      "title": "D-0 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
+      "norm_key": "d0new고교선택전기후기지원후알아야할5등급제내신고교진학가이드20261208화",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012894",
       "primary_cat": "설명회",
-      "raw_text": "D-1 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
+      "raw_text": "D-0 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "D-3 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
-      "norm_key": "d3new예비고3마지막설명회수시정시입시전략총론20261210목",
+      "title": "D-2 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "norm_key": "d2new예비고3마지막설명회수시정시입시전략총론20261210목",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012933",
       "primary_cat": "설명회",
-      "raw_text": "D-3 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "raw_text": "D-2 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-3 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "norm_key": "d3예비고32028학년도자연계열논술설명회20261211금",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012792",
+      "primary_cat": "설명회",
+      "raw_text": "D-3 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
       "source_badge": "[설명회]",
       "section": "event"
     },
