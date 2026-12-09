@@ -1,14 +1,50 @@
 {
   "시대인재(SdiJ)": [
     {
-      "title": "로미오 설명회 2부 로미오 예비고3 이과 입시설명회 2부 [현장실황] 12/8(화) 18:30 2026-12-08(화) 18:30 3관 201호 접수마감",
-      "norm_key": "로미오설명회2부로미오예비고3이과입시설명회2부128화183020261208화18303관201호접수마감",
+      "title": "여상진T 수리논술 여상진T 수리논술 단독 간담회 [영상-현장참석] 12/9(수) 13:00 2026-12-09(수) 13:00 추후안내 접수마감",
+      "norm_key": "여상진t수리논술여상진t수리논술단독간담회129수130020261209수1300추후안내접수마감",
       "sources": [
         "설명회"
       ],
       "url": "https://www.sdij.com/aca/briefing/status/",
       "primary_cat": "설명회",
-      "raw_text": "로미오 설명회 2부 로미오 예비고3 이과 입시설명회 2부 [현장실황] 12/8(화) 18:30 2026-12-08(화) 18:30 3관 201호 접수마감",
+      "raw_text": "여상진T 수리논술 여상진T 수리논술 단독 간담회 [현장실황] 12/9(수) 13:00 2026-12-09(수) 13:00 추후안내 접수마감",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "김기원T 수리논술 김기원T 수리논술 단독 간담회 [영상-현장참석] 12/10(목) 13:00 2026-12-10(목) 13:00 추후안내 신청가능",
+      "norm_key": "김기원t수리논술김기원t수리논술단독간담회1210목130020261210목1300추후안내신청가능",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://www.sdij.com/aca/briefing/status/",
+      "primary_cat": "설명회",
+      "raw_text": "김기원T 수리논술 김기원T 수리논술 단독 간담회 [영상-현장참석] 12/10(목) 13:00 2026-12-10(목) 13:00 추후안내 신청가능",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "최지희T 수리논술 최지희T 수리논술 단독 간담회 [영상-현장참석] 12/11(금) 14:00 2026-12-11(금) 14:00 추후안내 신청가능",
+      "norm_key": "최지희t수리논술최지희t수리논술단독간담회1211금140020261211금1400추후안내신청가능",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://www.sdij.com/aca/briefing/status/",
+      "primary_cat": "설명회",
+      "raw_text": "최지희T 수리논술 최지희T 수리논술 단독 간담회 [현장실황] 12/11(금) 14:00 2026-12-11(금) 14:00 추후안내 신청가능",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "우주설T 수리논술 우주설T 수리논술 단독 간담회 [영상-현장참석] 12/11(금) 16:00 2026-12-11(금) 16:00 추후안내 접수마감",
+      "norm_key": "우주설t수리논술우주설t수리논술단독간담회1211금160020261211금1600추후안내접수마감",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://www.sdij.com/aca/briefing/status/",
+      "primary_cat": "설명회",
+      "raw_text": "우주설T 수리논술 우주설T 수리논술 단독 간담회 [현장실황] 12/11(금) 16:00 2026-12-11(금) 16:00 추후안내 접수마감",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -345,18 +381,6 @@
   ],
   "SNT학원": [
     {
-      "title": "12.8 화요일 · PM 7:00 설명회 접수 SNT 정시 성공 전략 설명회 2탄 SNT 2관 예약하기 →",
-      "norm_key": "128화요일pm700설명회접수snt정시성공전략설명회2탄snt2관예약하기",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-90",
-      "primary_cat": "공지사항",
-      "raw_text": "12.8 화요일 · PM 7:00 설명회 접수 SNT 정시 성공 전략 설명회 2탄 SNT 2관 예약하기 →",
-      "source_badge": "[공지사항]",
-      "section": "event"
-    },
-    {
       "title": "12.9 수요일 · PM 7:00 설명회 접수 한대부고 합격자 설명회 SNT 14관 · 예비고1 학부모님 예약하기 →",
       "norm_key": "129수요일pm700설명회접수한대부고합격자설명회snt14관예비고1학부모님예약하기",
       "sources": [
@@ -381,15 +405,15 @@
       "section": "event"
     },
     {
-      "title": "SNT 정시 성공 전략 설명회 2탄 12월 8일 (화) PM 7:00 SNT 2관 예약하기 →",
-      "norm_key": "snt정시성공전략설명회2탄12월8일화pm700snt2관예약하기",
+      "title": "12.10 목요일 · PM 7:00 설명회 접수 전국유일 한대부고 진로진학 생기부 설명회 SNT 14관 · 한대부고 합격자 예약하기 →",
+      "norm_key": "1210목요일pm700설명회접수전국유일한대부고진로진학생기부설명회snt14관한대부고합격자예약하기",
       "sources": [
-        "설명회"
+        "공지사항"
       ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-90",
-      "primary_cat": "설명회",
-      "raw_text": "SNT 정시 성공 전략 설명회 2탄 12월 8일 (화) PM 7:00 SNT 2관 예약하기 →",
-      "source_badge": "[설명회]",
+      "url": "https://snt-edu.com/reserve?briefing=cms-93",
+      "primary_cat": "공지사항",
+      "raw_text": "12.10 목요일 · PM 7:00 설명회 접수 전국유일 한대부고 진로진학 생기부 설명회 SNT 14관 · 한대부고 합격자 예약하기 →",
+      "source_badge": "[공지사항]",
       "section": "event"
     },
     {
@@ -413,6 +437,18 @@
       "url": "https://snt-edu.com/reserve?briefing=cms-79",
       "primary_cat": "설명회",
       "raw_text": "앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 12월 10일 (목) AM 11:00 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "전국유일 한대부고 진로진학 생기부 설명회 12월 10일 (목) PM 7:00 SNT 14관 · 한대부고 합격자 예약하기 →",
+      "norm_key": "전국유일한대부고진로진학생기부설명회12월10일목pm700snt14관한대부고합격자예약하기",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://snt-edu.com/reserve?briefing=cms-93",
+      "primary_cat": "설명회",
+      "raw_text": "전국유일 한대부고 진로진학 생기부 설명회 12월 10일 (목) PM 7:00 SNT 14관 · 한대부고 합격자 예약하기 →",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -1067,7 +1103,7 @@
       "section": "event"
     },
     {
-      "title": "D-5 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
+      "title": "D-4 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
       "norm_key": "2027수능실채점분석설명회n20261203",
       "sources": [
         "공지사항",
@@ -1078,30 +1114,6 @@
       "raw_text": "2027 수능 실채점 분석 설명회 N 2026.12.03",
       "source_badge": "[공지사항+설명회]",
       "section": "event"
-    },
-    {
-      "title": "예비고3 반주원T 수능 통합수학 안내 팝업 N 2026.12.01",
-      "norm_key": "예비고3반주원t수능통합수학안내팝업n20261201",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://dh.mirae-academy.co.kr/customer/notice",
-      "primary_cat": "공지사항",
-      "raw_text": "예비고3 반주원T 수능 통합수학 안내 팝업 N 2026.12.01",
-      "source_badge": "[공지사항]",
-      "section": "notice"
-    },
-    {
-      "title": "수학일타Q 런칭 N 2026.12.01",
-      "norm_key": "수학일타q런칭n20261201",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://dh.mirae-academy.co.kr/customer/notice",
-      "primary_cat": "공지사항",
-      "raw_text": "수학일타Q 런칭 N 2026.12.01",
-      "source_badge": "[공지사항]",
-      "section": "notice"
     },
     {
       "title": "[미래탐구 미래영재학원 겨울방학 특강] 뇌과학 캠프, 물리대회 고급과정 N 2026.12.04",
@@ -1116,38 +1128,26 @@
       "section": "notice"
     },
     {
-      "title": "D-0 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
-      "norm_key": "d0new고교선택전기후기지원후알아야할5등급제내신고교진학가이드20261208화",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012894",
-      "primary_cat": "설명회",
-      "raw_text": "D-0 new★고교 선택 (전기/후기)지원 후 알아야 할 5등급제 내신 고교 진학 가이드 2026-12-08(화)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "D-2 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
-      "norm_key": "d2new예비고3마지막설명회수시정시입시전략총론20261210목",
+      "title": "D-1 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "norm_key": "d1new예비고3마지막설명회수시정시입시전략총론20261210목",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012933",
       "primary_cat": "설명회",
-      "raw_text": "D-2 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "raw_text": "D-1 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "D-3 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
-      "norm_key": "d3예비고32028학년도자연계열논술설명회20261211금",
+      "title": "D-2 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "norm_key": "d2예비고32028학년도자연계열논술설명회20261211금",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012792",
       "primary_cat": "설명회",
-      "raw_text": "D-3 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "raw_text": "D-2 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -1226,6 +1226,18 @@
       "section": "event"
     },
     {
+      "title": "설명회 12/19 (토) 19:00 2028 입시 대비를 위해 겨울방학에 꼭 해야 하는 것 안중훈 소장",
+      "norm_key": "설명회1219토19002028입시대비를위해겨울방학에꼭해야하는것안중훈소장",
+      "sources": [
+        "공지사항"
+      ],
+      "url": "https://sejungedu.com/seminars?seminar=60ebc2e0-2216-40f4-b66e-61c96175fe1b",
+      "primary_cat": "공지사항",
+      "raw_text": "설명회 12/19 (토) 19:00 2028 입시 대비를 위해 겨울방학에 꼭 해야 하는 것 안중훈 소장",
+      "source_badge": "[공지사항]",
+      "section": "event"
+    },
+    {
       "title": "선착순 유료설명회 12월 12일 (토) ~ 12월 13일 (일) '27 한강의흐름 정시원서이야기 한강의흐름알파T 상세 내용 신청하기",
       "norm_key": "선착순유료설명회12월12일토12월13일일27한강의흐름정시원서이야기한강의흐름알파t상세내용신청하기",
       "sources": [
@@ -1246,6 +1258,18 @@
       "url": "https://sejungedu.com/explain/presentationplan?co=%EA%B3%A01",
       "primary_cat": "설명회",
       "raw_text": "12월 19일 (토) 오후 7:00 중동고 지원자 내신전략 + 입시 설명회 우전관 601 상세 내용 신청하기",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "12월 19일 (토) 오후 7:00 2028 입시 대비를 위해 겨울방학에 꼭 해야 하는 것 우전관 201 · 안중훈 소장 상세 내용 신청하기",
+      "norm_key": "12월19일토오후7002028입시대비를위해겨울방학에꼭해야하는것우전관201안중훈소장상세내용신청하기",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://sejungedu.com/explain/presentationplan?co=%EA%B3%A01",
+      "primary_cat": "설명회",
+      "raw_text": "12월 19일 (토) 오후 7:00 2028 입시 대비를 위해 겨울방학에 꼭 해야 하는 것 우전관 201 · 안중훈 소장 상세 내용 신청하기",
       "source_badge": "[설명회]",
       "section": "event"
     },
