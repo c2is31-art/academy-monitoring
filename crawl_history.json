@@ -1,6 +1,18 @@
 {
   "시대인재(SdiJ)": [
     {
+      "title": "김백현T 인문논술 김백현T 인문논술 단독 간담회 [영상-현장참석] 12/12(토) 13:00 2026-12-12(토) 13:00 추후안내 신청가능",
+      "norm_key": "김백현t인문논술김백현t인문논술단독간담회1212토130020261212토1300추후안내신청가능",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://www.sdij.com/aca/briefing/status/",
+      "primary_cat": "설명회",
+      "raw_text": "김백현T 인문논술 김백현T 인문논술 단독 간담회 [현장실황] 12/12(토) 13:00 2026-12-12(토) 13:00 추후안내 신청가능",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
       "title": "여상진T 수리논술 여상진T 수리논술 단독 간담회 [영상-현장참석] 12/9(수) 13:00 2026-12-09(수) 13:00 추후안내 접수마감",
       "norm_key": "여상진t수리논술여상진t수리논술단독간담회129수130020261209수1300추후안내접수마감",
       "sources": [
@@ -13,38 +25,26 @@
       "section": "event"
     },
     {
-      "title": "김기원T 수리논술 김기원T 수리논술 단독 간담회 [영상-현장참석] 12/10(목) 13:00 2026-12-10(목) 13:00 추후안내 신청가능",
-      "norm_key": "김기원t수리논술김기원t수리논술단독간담회1210목130020261210목1300추후안내신청가능",
+      "title": "김종두T 수리논술 김종두T 수리논술 단독 간담회 [영상-현장참석] 12/10(목) 14:00 2026-12-10(목) 14:00 추후안내 신청가능",
+      "norm_key": "김종두t수리논술김종두t수리논술단독간담회1210목140020261210목1400추후안내신청가능",
       "sources": [
         "설명회"
       ],
       "url": "https://www.sdij.com/aca/briefing/status/",
       "primary_cat": "설명회",
-      "raw_text": "김기원T 수리논술 김기원T 수리논술 단독 간담회 [영상-현장참석] 12/10(목) 13:00 2026-12-10(목) 13:00 추후안내 신청가능",
+      "raw_text": "김종두T 수리논술 김종두T 수리논술 단독 간담회 [현장실황] 12/10(목) 14:00 2026-12-10(목) 14:00 추후안내 신청가능",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "최지희T 수리논술 최지희T 수리논술 단독 간담회 [영상-현장참석] 12/11(금) 14:00 2026-12-11(금) 14:00 추후안내 신청가능",
-      "norm_key": "최지희t수리논술최지희t수리논술단독간담회1211금140020261211금1400추후안내신청가능",
+      "title": "서지현T 수리논술 서지현T 수리논술 단독 간담회 [영상-현장참석] 12/11(금) 15:00 2026-12-11(금) 15:00 추후안내 신청가능",
+      "norm_key": "서지현t수리논술서지현t수리논술단독간담회1211금150020261211금1500추후안내접수마감",
       "sources": [
         "설명회"
       ],
       "url": "https://www.sdij.com/aca/briefing/status/",
       "primary_cat": "설명회",
-      "raw_text": "최지희T 수리논술 최지희T 수리논술 단독 간담회 [현장실황] 12/11(금) 14:00 2026-12-11(금) 14:00 추후안내 신청가능",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "우주설T 수리논술 우주설T 수리논술 단독 간담회 [영상-현장참석] 12/11(금) 16:00 2026-12-11(금) 16:00 추후안내 접수마감",
-      "norm_key": "우주설t수리논술우주설t수리논술단독간담회1211금160020261211금1600추후안내접수마감",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://www.sdij.com/aca/briefing/status/",
-      "primary_cat": "설명회",
-      "raw_text": "우주설T 수리논술 우주설T 수리논술 단독 간담회 [현장실황] 12/11(금) 16:00 2026-12-11(금) 16:00 추후안내 접수마감",
+      "raw_text": "서지현T 수리논술 서지현T 수리논술 단독 간담회 [현장실황] 12/11(금) 15:00 2026-12-11(금) 15:00 추후안내 접수마감",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -207,28 +207,16 @@
       "section": "notice"
     },
     {
-      "title": "예비고1 | 학교별 내신 기출 분석 대치 내신 시그널 2차 오픈 알림 신청 중 한정 수량 163p 인쇄본 증정",
-      "norm_key": "예비고1학교별내신기출분석대치내신시그널2차오픈알림신청중한정수량163p인쇄본증정",
+      "title": "예비고1 | 학교별 내신 기출 분석 대치 내신 시그널 2차 신청 오픈 한정 수량 163p 인쇄본 증정",
+      "norm_key": "예비고1학교별내신기출분석대치내신시그널2차신청오픈한정수량163p인쇄본증정",
       "sources": [
         "공지사항"
       ],
       "url": "https://mexx.megastudy.net/mexx/promotion/2026/naesin-book/",
       "primary_cat": "공지사항",
-      "raw_text": "예비고1 | 학교별 내신 기출 분석 대치 내신 시그널 2차 오픈 알림 신청 중 한정 수량 163p 인쇄본 증정",
+      "raw_text": "예비고1 | 학교별 내신 기출 분석 대치 내신 시그널 2차 신청 오픈 한정 수량 163p 인쇄본 증정",
       "source_badge": "[공지사항]",
       "section": "notice"
-    },
-    {
-      "title": "예약중 고2 [예비고3] 민시영T 인문논술 설명회-3차 2028 논술 전형 핵심 분석 및 대입 전략 일시 2026. 12. 09(수) 오후 7시 장소 MEXX학원 (본관)",
-      "norm_key": "예약중고2민시영t인문논술설명회3차2028논술전형핵심분석및대입전략일시20261209수오후7시장소mexx학원본관",
-      "sources": [
-        "설명회"
-      ],
-      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13426&code=CD0405",
-      "primary_cat": "설명회",
-      "raw_text": "예약중 고2 [예비고3] 민시영T 인문논술 설명회-3차 2028 논술 전형 핵심 분석 및 대입 전략 일시 2026. 12. 09(수) 오후 7시 장소 MEXX학원 (본관)",
-      "source_badge": "[설명회]",
-      "section": "event"
     },
     {
       "title": "예약중 고2 [예비고3] 배기은T 수리논술 설명회-2차 2028 수리논술 어떻게 대응할 것인가? 일시 2026. 12. 10(목) 오후 7시 장소 MEXX학원 (본관)",
@@ -291,18 +279,6 @@
       "section": "notice"
     },
     {
-      "title": "현 고3 N",
-      "norm_key": "현고3n",
-      "sources": [
-        "시간표"
-      ],
-      "url": "https://mexx.megastudy.net/mexx/schedule/",
-      "primary_cat": "시간표",
-      "raw_text": "현 고3 N",
-      "source_badge": "[시간표]",
-      "section": "notice"
-    },
-    {
       "title": "고3 수강신청",
       "norm_key": "고3수강신청",
       "sources": [
@@ -311,6 +287,18 @@
       "url": "https://mexx.megastudy.net/russel/campus_common/russel_danka/russel_danka_new.asp?idx=2597",
       "primary_cat": "시간표",
       "raw_text": "고3 수강신청",
+      "source_badge": "[시간표]",
+      "section": "notice"
+    },
+    {
+      "title": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과)",
+      "norm_key": "국어수학영어통합과학통합사회한국사논술수리인문내신특강수사과",
+      "sources": [
+        "시간표"
+      ],
+      "url": "https://mexx.megastudy.net/mexx/schedule/",
+      "primary_cat": "시간표",
+      "raw_text": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과)",
       "source_badge": "[시간표]",
       "section": "notice"
     }
@@ -381,26 +369,14 @@
   ],
   "SNT학원": [
     {
-      "title": "12.9 수요일 · PM 7:00 설명회 접수 한대부고 합격자 설명회 SNT 14관 · 예비고1 학부모님 예약하기 →",
-      "norm_key": "129수요일pm700설명회접수한대부고합격자설명회snt14관예비고1학부모님예약하기",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-45",
-      "primary_cat": "공지사항",
-      "raw_text": "12.9 수요일 · PM 7:00 설명회 접수 한대부고 합격자 설명회 SNT 14관 · 예비고1 학부모님 예약하기 →",
-      "source_badge": "[공지사항]",
-      "section": "event"
-    },
-    {
-      "title": "12.10 목요일 · AM 11:00 설명회 접수 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
-      "norm_key": "1210목요일am1100설명회접수앵콜설명회1탄snt외대부고외고대치high종합편snt14관예비중123학부모님예약하기",
+      "title": "12.10 목요일 · AM 11:00 설명회 접수 마감 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 자세히 →",
+      "norm_key": "1210목요일am1100설명회접수마감앵콜설명회1탄snt외대부고외고대치high종합편snt14관예비중123학부모님자세히",
       "sources": [
         "공지사항"
       ],
       "url": "https://snt-edu.com/reserve?briefing=cms-79",
       "primary_cat": "공지사항",
-      "raw_text": "12.10 목요일 · AM 11:00 설명회 접수 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
+      "raw_text": "12.10 목요일 · AM 11:00 설명회 접수 마감 앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 SNT 14관 · 예비 중1,2,3 학부모님 자세히 →",
       "source_badge": "[공지사항]",
       "section": "event"
     },
@@ -417,27 +393,15 @@
       "section": "event"
     },
     {
-      "title": "한대부고 합격자 설명회 12월 9일 (수) PM 7:00 SNT 14관 · 예비고1 학부모님 예약하기 →",
-      "norm_key": "한대부고합격자설명회12월9일수pm700snt14관예비고1학부모님예약하기",
+      "title": "12.10 목요일 · PM 7:00 설명회 접수 중동고 합격자 설명회 추후 공지 · 예비고1 학부모님 예약하기 →",
+      "norm_key": "1210목요일pm700설명회접수중동고합격자설명회추후공지예비고1학부모님예약하기",
       "sources": [
-        "설명회"
+        "공지사항"
       ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-45",
-      "primary_cat": "설명회",
-      "raw_text": "한대부고 합격자 설명회 12월 9일 (수) PM 7:00 SNT 14관 · 예비고1 학부모님 예약하기 →",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 12월 10일 (목) AM 11:00 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
-      "norm_key": "앵콜설명회1탄snt외대부고외고대치high종합편12월10일목am1100snt14관예비중123학부모님예약하기",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-79",
-      "primary_cat": "설명회",
-      "raw_text": "앵콜설명회 ♥ 1탄 SNT 외대부고/외고/대치HIGH 종합편 12월 10일 (목) AM 11:00 SNT 14관 · 예비 중1,2,3 학부모님 예약하기 →",
-      "source_badge": "[설명회]",
+      "url": "https://snt-edu.com/reserve?briefing=cms-66",
+      "primary_cat": "공지사항",
+      "raw_text": "12.10 목요일 · PM 7:00 설명회 접수 중동고 합격자 설명회 추후 공지 · 예비고1 학부모님 예약하기 →",
+      "source_badge": "[공지사항]",
       "section": "event"
     },
     {
@@ -449,6 +413,18 @@
       "url": "https://snt-edu.com/reserve?briefing=cms-93",
       "primary_cat": "설명회",
       "raw_text": "전국유일 한대부고 진로진학 생기부 설명회 12월 10일 (목) PM 7:00 SNT 14관 · 한대부고 합격자 예약하기 →",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "중동고 합격자 설명회 12월 10일 (목) PM 7:00 추후 공지 · 예비고1 학부모님 예약하기 →",
+      "norm_key": "중동고합격자설명회12월10일목pm700추후공지예비고1학부모님예약하기",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://snt-edu.com/reserve?briefing=cms-66",
+      "primary_cat": "설명회",
+      "raw_text": "중동고 합격자 설명회 12월 10일 (목) PM 7:00 추후 공지 · 예비고1 학부모님 예약하기 →",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -1091,6 +1067,18 @@
   ],
   "미래탐구(Mirae)": [
     {
+      "title": "2027 수능 실채점 분석 설명회 N 2026.12.09",
+      "norm_key": "2027수능실채점분석설명회n20261209",
+      "sources": [
+        "공지사항"
+      ],
+      "url": "https://dh.mirae-academy.co.kr/customer/notice",
+      "primary_cat": "공지사항",
+      "raw_text": "2027 수능 실채점 분석 설명회 N 2026.12.09",
+      "source_badge": "[공지사항]",
+      "section": "event"
+    },
+    {
       "title": "2027학년도 정시 컨설팅 예약 안내(12월) N 2026.12.03",
       "norm_key": "2027학년도정시컨설팅예약안내12월n20261203",
       "sources": [
@@ -1100,19 +1088,6 @@
       "primary_cat": "공지사항",
       "raw_text": "2027학년도 정시 컨설팅 예약 안내(12월) N 2026.12.03",
       "source_badge": "[공지사항]",
-      "section": "event"
-    },
-    {
-      "title": "D-4 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
-      "norm_key": "2027수능실채점분석설명회n20261203",
-      "sources": [
-        "공지사항",
-        "설명회"
-      ],
-      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012909",
-      "primary_cat": "설명회",
-      "raw_text": "2027 수능 실채점 분석 설명회 N 2026.12.03",
-      "source_badge": "[공지사항+설명회]",
       "section": "event"
     },
     {
@@ -1128,26 +1103,38 @@
       "section": "notice"
     },
     {
-      "title": "D-1 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
-      "norm_key": "d1new예비고3마지막설명회수시정시입시전략총론20261210목",
+      "title": "D-0 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "norm_key": "d0new예비고3마지막설명회수시정시입시전략총론20261210목",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012933",
       "primary_cat": "설명회",
-      "raw_text": "D-1 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
+      "raw_text": "D-0 new★예비고3 마지막 설명회 (수시/정시) 입시전략 총론 2026-12-10(목)",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "D-2 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
-      "norm_key": "d2예비고32028학년도자연계열논술설명회20261211금",
+      "title": "D-1 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "norm_key": "d1예비고32028학년도자연계열논술설명회20261211금",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012792",
       "primary_cat": "설명회",
-      "raw_text": "D-2 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "raw_text": "D-1 【예비고3】 2028학년도 자연계열 논술설명회 2026-12-11(금)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-3마감 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
+      "norm_key": "d3마감new2027수능실채점분석설명회20261213일",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012909",
+      "primary_cat": "설명회",
+      "raw_text": "D-3마감 new[고3]2027 수능 실채점 분석 설명회 2026-12-13(일)",
       "source_badge": "[설명회]",
       "section": "event"
     },
