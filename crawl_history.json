@@ -147,6 +147,18 @@
       "section": "notice"
     },
     {
+      "title": "예약중 중3 2027 대원외고 신입생 학습전략 설명회 내신 /수능 1등급 선점을 위한 학습전략 일시 2026. 12. 25(금) 오후 2시 장소 MEXX 본관 (추후안내)",
+      "norm_key": "예약중중32027대원외고신입생학습전략설명회내신수능1등급선점을위한학습전략일시20261225금오후2시장소mexx본관추후안내",
+      "sources": [
+        "설명회"
+      ],
+      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13529&code=CD0405",
+      "primary_cat": "설명회",
+      "raw_text": "예약중 중3 2027 대원외고 신입생 학습전략 설명회 내신 /수능 1등급 선점을 위한 학습전략 일시 2026. 12. 25(금) 오후 2시 장소 MEXX 본관 (추후안내)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
       "title": "예약마감 N수 고3 기타 메가스터디입시전략연구소 남윤곤 소장 메가스터디 2027 정시최종지원전략 설명회 일시 2026. 12. 21(월) 오후 2시 장소 MEXX 본관 6층",
       "norm_key": "예약마감n수고3기타메가스터디입시전략연구소남윤곤소장메가스터디2027정시최종지원전략설명회일시20261221월오후2시장소mexx본관6층",
       "sources": [
@@ -317,6 +329,18 @@
       "url": "https://snt-edu.com/reserve?briefing=cms-74",
       "primary_cat": "설명회",
       "raw_text": "대원국제중 19기 합격자 4차 간담회 12월 27일 (일) AM 10:00 추후 공지 · 예비중1 학부모 예약하기 →",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "단대소고 예비고1 영어 등급 진단 테스트(무료) 12월 31일 (금) ~ 상시 SNT 2관 · 단대소고 예비고1 예약하기 →",
+      "norm_key": "단대소고예비고1영어등급진단테스트무료12월31일금상시snt2관단대소고예비고1예약하기",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://snt-edu.com/reserve?briefing=cms-89",
+      "primary_cat": "설명회",
+      "raw_text": "단대소고 예비고1 영어 등급 진단 테스트(무료) 12월 31일 (금) ~ 상시 SNT 2관 · 단대소고 예비고1 예약하기 →",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -923,38 +947,14 @@
       "section": "notice"
     },
     {
-      "title": "D-3 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
-      "norm_key": "d3new대치동박선생고3수능수학공부법간담회20261217목",
+      "title": "D-2 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
+      "norm_key": "d2new대치동박선생고3수능수학공부법간담회20261217목",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012979",
       "primary_cat": "설명회",
-      "raw_text": "D-3 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "★ 고등 예비고1 변소연T 영어 정규반 입반 테스트 안내 <시즌3> 2026-12-07(월) ~ 2026-12-18(금)",
-      "norm_key": "고등예비고1변소연t영어정규반입반테스트안내시즌320261207월20261218금",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012934",
-      "primary_cat": "설명회",
-      "raw_text": "★ 고등 예비고1 변소연T 영어 정규반 입반 테스트 안내 <시즌3> 2026-12-07(월) ~ 2026-12-18(금)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "■ 고등 영어 윤원중T 최상위 정규반 입반테스트<시즌3> 2026-12-07(월) ~ 2026-12-18(금)",
-      "norm_key": "고등영어윤원중t최상위정규반입반테스트시즌320261207월20261218금",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012935",
-      "primary_cat": "설명회",
-      "raw_text": "■ 고등 영어 윤원중T 최상위 정규반 입반테스트<시즌3> 2026-12-07(월) ~ 2026-12-18(금)",
+      "raw_text": "D-2 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -967,6 +967,30 @@
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012990",
       "primary_cat": "설명회",
       "raw_text": "new■ 고등 영어의 정답 조오제T <영어 진단 테스트> 2026-12-17(목) ~ 2026-12-18(금)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-11 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "norm_key": "d11new명문외대부고최종합격자설명회20261226토",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012999",
+      "primary_cat": "설명회",
+      "raw_text": "D-11 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-47 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
+      "norm_key": "d47new27겨울방학수강이벤트2강좌시무료자습실제공전학년20270104월20270131일",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013005",
+      "primary_cat": "설명회",
+      "raw_text": "D-47 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
       "source_badge": "[설명회]",
       "section": "event"
     },
