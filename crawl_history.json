@@ -147,6 +147,18 @@
       "section": "event"
     },
     {
+      "title": "예약중 N수 고3 기타 메가스터디입시전략연구소 남윤곤 소장 메가스터디 2027 정시최종지원전략 설명회 일시 2026. 12. 21(월) 오후 2시 장소 MEXX 본관 6층",
+      "norm_key": "예약중n수고3기타메가스터디입시전략연구소남윤곤소장메가스터디2027정시최종지원전략설명회일시20261221월오후2시장소mexx본관6층",
+      "sources": [
+        "설명회"
+      ],
+      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13468&code=CD0405",
+      "primary_cat": "설명회",
+      "raw_text": "예약중 N수 고3 기타 메가스터디입시전략연구소 남윤곤 소장 메가스터디 2027 정시최종지원전략 설명회 일시 2026. 12. 21(월) 오후 2시 장소 MEXX 본관 6층",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
       "title": "예약중 중3 2027 대원외고 신입생 학습전략 설명회 내신 /수능 1등급 선점을 위한 학습전략 일시 2026. 12. 25(금) 오후 2시 장소 MEXX 본관 (추후안내)",
       "norm_key": "예약중중32027대원외고신입생학습전략설명회내신수능1등급선점을위한학습전략일시20261225금오후2시장소mexx본관추후안내",
       "sources": [
@@ -171,18 +183,6 @@
       "section": "event"
     },
     {
-      "title": "예약마감 N수 고3 기타 메가스터디입시전략연구소 남윤곤 소장 메가스터디 2027 정시최종지원전략 설명회 일시 2026. 12. 21(월) 오후 2시 장소 MEXX 본관 6층",
-      "norm_key": "예약마감n수고3기타메가스터디입시전략연구소남윤곤소장메가스터디2027정시최종지원전략설명회일시20261221월오후2시장소mexx본관6층",
-      "sources": [
-        "설명회"
-      ],
-      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13468&code=CD0405",
-      "primary_cat": "설명회",
-      "raw_text": "예약마감 N수 고3 기타 메가스터디입시전략연구소 남윤곤 소장 메가스터디 2027 정시최종지원전략 설명회 일시 2026. 12. 21(월) 오후 2시 장소 MEXX 본관 6층",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
       "title": "2027 윈터스쿨",
       "norm_key": "2027윈터스쿨",
       "sources": [
@@ -191,18 +191,6 @@
       "url": "https://mexx.megastudy.net/mexx/schedule/",
       "primary_cat": "시간표",
       "raw_text": "2027 윈터스쿨",
-      "source_badge": "[시간표]",
-      "section": "notice"
-    },
-    {
-      "title": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과) 대원외고",
-      "norm_key": "국어수학영어통합과학통합사회한국사논술수리인문내신특강수사과대원외고",
-      "sources": [
-        "시간표"
-      ],
-      "url": "https://mexx.megastudy.net/mexx/schedule/",
-      "primary_cat": "시간표",
-      "raw_text": "국어 수학 영어 통합과학 통합사회 한국사 논술(수리·인문) 내신특강(수사과) 대원외고",
       "source_badge": "[시간표]",
       "section": "notice"
     }
@@ -959,14 +947,14 @@
       "section": "notice"
     },
     {
-      "title": "D-1 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
-      "norm_key": "d1new대치동박선생고3수능수학공부법간담회20261217목",
+      "title": "D-0 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
+      "norm_key": "d0new대치동박선생고3수능수학공부법간담회20261217목",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012979",
       "primary_cat": "설명회",
-      "raw_text": "D-1 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
+      "raw_text": "D-0 new▣ 대치동 박선생 고3수능수학 공부법 간담회 2026-12-17(목)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -983,26 +971,38 @@
       "section": "event"
     },
     {
-      "title": "D-10 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
-      "norm_key": "d10new명문외대부고최종합격자설명회20261226토",
+      "title": "D-4 new예비고3 ※마지막설명회 ■ 2028 첫 통합 수능! '통과·통사' 학습 전략 설명회 2026-12-21(월)",
+      "norm_key": "d4new예비고3마지막설명회2028첫통합수능통과통사학습전략설명회20261221월",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013018",
+      "primary_cat": "설명회",
+      "raw_text": "D-4 new예비고3 ※마지막설명회 ■ 2028 첫 통합 수능! '통과·통사' 학습 전략 설명회 2026-12-21(월)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-9 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "norm_key": "d9new명문외대부고최종합격자설명회20261226토",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012999",
       "primary_cat": "설명회",
-      "raw_text": "D-10 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "raw_text": "D-9 new♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "D-46 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
-      "norm_key": "d46new27겨울방학수강이벤트2강좌시무료자습실제공전학년20270104월20270131일",
+      "title": "D-45 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
+      "norm_key": "d45new27겨울방학수강이벤트2강좌시무료자습실제공전학년20270104월20270131일",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013005",
       "primary_cat": "설명회",
-      "raw_text": "D-46 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
+      "raw_text": "D-45 new★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -2001,6 +2001,18 @@
       "url": "https://sejungedu.com/classes/9d92c842-cb3c-4b08-b2b1-726f53b42ab6",
       "primary_cat": "시간표",
       "raw_text": "김나영T김나영T수능 수학[틈새특강] 확통 개념 특강 - 7회개강 12/17월~금오후 6:00~10:00개강 12/17상세 및 예약",
+      "source_badge": "[시간표]",
+      "section": "event"
+    },
+    {
+      "title": "ARENA ONETARENA ONET수능 통합과학통과/통사 모의고사 ARENA ONE 무료 특강 2회개강 12/20일오후 1:30~3:30개강 12/20상세 및 예약",
+      "norm_key": "arenaonetarenaonet수능통합과학통과통사모의고사arenaone무료특강2회개강1220일오후130330개강1220상세및예약",
+      "sources": [
+        "시간표"
+      ],
+      "url": "https://sejungedu.com/classes/01e9cd62-64f3-456c-84f7-9e02ca4b325a",
+      "primary_cat": "시간표",
+      "raw_text": "ARENA ONETARENA ONET수능 통합과학통과/통사 모의고사 ARENA ONE 무료 특강 2회개강 12/20일오후 1:30~3:30개강 12/20상세 및 예약",
       "source_badge": "[시간표]",
       "section": "event"
     },
