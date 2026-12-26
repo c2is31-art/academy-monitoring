@@ -123,18 +123,6 @@
       "section": "event"
     },
     {
-      "title": "예약중 중3 2027 대원외고 신입생 학습전략 설명회 내신 /수능 1등급 선점을 위한 학습전략 일시 2026. 12. 25(금) 오후 2시 장소 MEXX 본관 (추후안내)",
-      "norm_key": "예약중중32027대원외고신입생학습전략설명회내신수능1등급선점을위한학습전략일시20261225금오후2시장소mexx본관추후안내",
-      "sources": [
-        "설명회"
-      ],
-      "url": "http://mexx.megastudy.net/campus_common/2026/fair/view.asp?idx=13529&code=CD0405",
-      "primary_cat": "설명회",
-      "raw_text": "예약중 중3 2027 대원외고 신입생 학습전략 설명회 내신 /수능 1등급 선점을 위한 학습전략 일시 2026. 12. 25(금) 오후 2시 장소 MEXX 본관 (추후안내)",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
       "title": "예약중 고2 고1 중3 의대 프라이빗 설명회 (수시 6관왕 초청) 의대 프라이빗 설명회 (수시의대6관왕초정) 일시 2027. 01. 15(금) 오후 7시 장소 MEXX학원 (본관)",
       "norm_key": "예약중고2고1중3의대프라이빗설명회수시6관왕초청의대프라이빗설명회수시의대6관왕초정일시20270115금오후7시장소mexx학원본관",
       "sources": [
@@ -185,14 +173,14 @@
       "section": "event"
     },
     {
-      "title": "예비고1 대원외고 졸업생 멘토에게 직접 묻고, 듣는 최종 합격자반 설명회 12/26(토) AM 11:00 (현장) 추후 안내 예약 비회원 예약 조회",
-      "norm_key": "예비고1대원외고졸업생멘토에게직접묻고듣는최종합격자반설명회1226토am1100현장추후안내예약비회원예약조회",
+      "title": "예비고1 대원외고 졸업생 멘토에게 직접 묻고, 듣는 최종 합격자반 설명회 12/26(토) AM 11:00 (현장) 본관 7층 702호 예약 비회원 예약 조회",
+      "norm_key": "예비고1대원외고졸업생멘토에게직접묻고듣는최종합격자반설명회1226토am1100현장본관7층702호예약비회원예약조회",
       "sources": [
         "설명회"
       ],
       "url": "https://www.dugak.net/pre/reserv.do",
       "primary_cat": "설명회",
-      "raw_text": "예비고1 대원외고 졸업생 멘토에게 직접 묻고, 듣는 최종 합격자반 설명회 12/26(토) AM 11:00 (현장) 추후 안내 예약 비회원 예약 조회",
+      "raw_text": "예비고1 대원외고 졸업생 멘토에게 직접 묻고, 듣는 최종 합격자반 설명회 12/26(토) AM 11:00 (현장) 본관 7층 702호 예약 비회원 예약 조회",
       "source_badge": "[설명회]",
       "section": "event"
     }
@@ -225,62 +213,26 @@
   ],
   "SNT학원": [
     {
-      "title": "12.25 금요일 · AM 10:30 설명회 접수 SNT 대원외고 합격자 설명회 SNT 외고관 예약하기 →",
-      "norm_key": "1225금요일am1030설명회접수snt대원외고합격자설명회snt외고관예약하기",
+      "title": "12.26 토요일 · AM 11:00 설명회 접수 SNT 한영외고 합격자 설명회 SNT 외고관 예약하기 →",
+      "norm_key": "1226토요일am1100설명회접수snt한영외고합격자설명회snt외고관예약하기",
       "sources": [
         "공지사항"
       ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-100",
+      "url": "https://snt-edu.com/reserve?briefing=cms-101",
       "primary_cat": "공지사항",
-      "raw_text": "12.25 금요일 · AM 10:30 설명회 접수 SNT 대원외고 합격자 설명회 SNT 외고관 예약하기 →",
+      "raw_text": "12.26 토요일 · AM 11:00 설명회 접수 SNT 한영외고 합격자 설명회 SNT 외고관 예약하기 →",
       "source_badge": "[공지사항]",
       "section": "event"
     },
     {
-      "title": "12.25 금요일 · PM 2:00 설명회 접수 SNT 2027 한대부고1 첫 중간고사 적중 설명회 SNT 예약하기 →",
-      "norm_key": "1225금요일pm200설명회접수snt2027한대부고1첫중간고사적중설명회snt예약하기",
-      "sources": [
-        "공지사항"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-98",
-      "primary_cat": "공지사항",
-      "raw_text": "12.25 금요일 · PM 2:00 설명회 접수 SNT 2027 한대부고1 첫 중간고사 적중 설명회 SNT 예약하기 →",
-      "source_badge": "[공지사항]",
-      "section": "event"
-    },
-    {
-      "title": "SNT 대원외고 합격자 설명회 12월 25일 (금) AM 10:30 SNT 외고관 예약하기 →",
-      "norm_key": "snt대원외고합격자설명회12월25일금am1030snt외고관예약하기",
+      "title": "SNT 한영외고 합격자 설명회 12월 26일 (토) AM 11:00 SNT 외고관 예약하기 →",
+      "norm_key": "snt한영외고합격자설명회12월26일토am1100snt외고관예약하기",
       "sources": [
         "설명회"
       ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-100",
+      "url": "https://snt-edu.com/reserve?briefing=cms-101",
       "primary_cat": "설명회",
-      "raw_text": "SNT 대원외고 합격자 설명회 12월 25일 (금) AM 10:30 SNT 외고관 예약하기 →",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "SNT 2027 한대부고1 첫 중간고사 적중 설명회 12월 25일 (금) PM 2:00 SNT 예약하기 →",
-      "norm_key": "snt2027한대부고1첫중간고사적중설명회12월25일금pm200snt예약하기",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-98",
-      "primary_cat": "설명회",
-      "raw_text": "SNT 2027 한대부고1 첫 중간고사 적중 설명회 12월 25일 (금) PM 2:00 SNT 예약하기 →",
-      "source_badge": "[설명회]",
-      "section": "event"
-    },
-    {
-      "title": "SNT 외대부고 합격자 설명회 12월 26일 (토) PM 6:30 SNT 예약하기 →",
-      "norm_key": "snt휘문고합격자설명회12월26일토pm200snt예약하기",
-      "sources": [
-        "설명회"
-      ],
-      "url": "https://snt-edu.com/reserve?briefing=cms-96",
-      "primary_cat": "설명회",
-      "raw_text": "SNT 휘문고 합격자 설명회 12월 26일 (토) PM 2:00 SNT 예약하기 →",
+      "raw_text": "SNT 한영외고 합격자 설명회 12월 26일 (토) AM 11:00 SNT 외고관 예약하기 →",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -419,26 +371,26 @@
   ],
   "미래탐구(Mirae)": [
     {
-      "title": "D-1 ♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
-      "norm_key": "d1명문외대부고최종합격자설명회20261226토",
+      "title": "D-0 ♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "norm_key": "d0명문외대부고최종합격자설명회20261226토",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000012999",
       "primary_cat": "설명회",
-      "raw_text": "D-1 ♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
+      "raw_text": "D-0 ♥ 명문 “외대부고” 최종 합격자 설명회 2026-12-26(토)",
       "source_badge": "[설명회]",
       "section": "event"
     },
     {
-      "title": "D-37 ★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
-      "norm_key": "d3727겨울방학수강이벤트2강좌시무료자습실제공전학년20270104월20270131일",
+      "title": "D-36 ★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
+      "norm_key": "d3627겨울방학수강이벤트2강좌시무료자습실제공전학년20270104월20270131일",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013005",
       "primary_cat": "설명회",
-      "raw_text": "D-37 ★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
+      "raw_text": "D-36 ★27 겨울방학 수강 이벤트!! 2강좌시 무료 자습실 제공 (전학년) 2027-01-04(월) ~ 2027-01-31(일)",
       "source_badge": "[설명회]",
       "section": "event"
     },
@@ -633,18 +585,6 @@
       "url": "https://sejungedu.com/classes/fb487051-83a7-43fa-a768-1bc4f5a7b391",
       "primary_cat": "시간표",
       "raw_text": "윤나훈T윤나훈T예비중3공통수학1 개념 + 실력(16회)개강 12/29화·목오후 6:00~10:00개강 12/29상세 및 예약",
-      "source_badge": "[시간표]",
-      "section": "event"
-    },
-    {
-      "title": "김응만T김응만T예비중3공통수학1 개념(17회)개강 12/28월·금오후 6:00~10:00개강 12/28상세 및 예약",
-      "norm_key": "김응만t김응만t예비중3공통수학1개념17회개강1228월금오후6001000개강1228상세및예약",
-      "sources": [
-        "시간표"
-      ],
-      "url": "https://sejungedu.com/classes/83268184-351f-474a-98c0-6f95f13f8626",
-      "primary_cat": "시간표",
-      "raw_text": "김응만T김응만T예비중3공통수학1 개념(17회)개강 12/28월·금오후 6:00~10:00개강 12/28상세 및 예약",
       "source_badge": "[시간표]",
       "section": "event"
     },
