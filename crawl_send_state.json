@@ -1,8 +1,8 @@
 {
-  "last_sent_date_kst": "2026-12-29",
-  "last_sent_at_kst": "2026-12-29 10:02:55",
+  "last_sent_date_kst": "2026-12-30",
+  "last_sent_at_kst": "2026-12-30 10:03:53",
   "trigger_source": "local_10am",
-  "recipient_count": 7,
+  "recipient_count": 8,
   "status": "sent",
-  "summary": "TO 7 / CC 0"
+  "summary": "TO 8 / CC 0"
 }
