@@ -323,14 +323,38 @@
   ],
   "미래탐구(Mirae)": [
     {
-      "title": "D-11 new[예비고3]2028 인문계열 학부모 논술 아카데미_ 임호일T 2027-01-12(화)",
-      "norm_key": "d11new2028인문계열학부모논술아카데미임호일t20270112화",
+      "title": "D-10 new[예비고3]2028 인문계열 학부모 논술 아카데미_ 임호일T 2027-01-12(화)",
+      "norm_key": "d10new2028인문계열학부모논술아카데미임호일t20270112화",
       "sources": [
         "설명회"
       ],
       "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013108",
       "primary_cat": "설명회",
-      "raw_text": "D-11 new[예비고3]2028 인문계열 학부모 논술 아카데미_ 임호일T 2027-01-12(화)",
+      "raw_text": "D-10 new[예비고3]2028 인문계열 학부모 논술 아카데미_ 임호일T 2027-01-12(화)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-11 new2028_이상남T 수리논술 콘서트 2027-01-13(수)",
+      "norm_key": "d11new2028이상남t수리논술콘서트20270113수",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013113",
+      "primary_cat": "설명회",
+      "raw_text": "D-11 new2028_이상남T 수리논술 콘서트 2027-01-13(수)",
+      "source_badge": "[설명회]",
+      "section": "event"
+    },
+    {
+      "title": "D-20 new2028_박경식T 수리논술 콘서트 2027-01-22(금)",
+      "norm_key": "d20new2028박경식t수리논술콘서트20270122금",
+      "sources": [
+        "설명회"
+      ],
+      "url": "https://dhres.mirae-academy.co.kr/front/reservation_detail?caller_type=cardtype&proxy_mem_id=&product_id=00000000000000013115",
+      "primary_cat": "설명회",
+      "raw_text": "D-20 new2028_박경식T 수리논술 콘서트 2027-01-22(금)",
       "source_badge": "[설명회]",
       "section": "event"
     },
